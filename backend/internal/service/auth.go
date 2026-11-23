@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"strings"
-
+	"time"
+	"github.com/google/uuid"
 	"sator.local/backend/internal/models"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"sator.local/backend/internal/utils"
 )
 
 var ErrEmailAlreadyExists = errors.New("email already exists")
@@ -16,13 +18,28 @@ type UserRepo interface{
 	Create(ctx context.Context,user *models.User)error
 	FindByEmail(ctx context.Context,email string)(*models.User,error)
 }
-type AuthService struct{
-	userRepo UserRepo
+
+type RefreshTokenRepo interface{
+	AddRefreshToken(ctx context.Context, rt *models.RefreshToken)error
+	FindIDByRefreshToken(ctx context.Context, rt models.RefreshToken)(uuid.UUID,error)
 }
 
-func NewAuthService(userRepo UserRepo)*AuthService{
+type RoleRepo interface{
+	FindIDByName(ctx context.Context, name string)(uuid.UUID,error)
+	AddUserRole(ctx context.Context, userID uuid.UUID, roleID uuid.UUID)error
+}
+
+type AuthService struct{
+	userRepo UserRepo
+	refreshTokenRepo RefreshTokenRepo
+	roleRepo RoleRepo
+}
+
+func NewAuthService(userRepo UserRepo, refreshTokenRepo RefreshTokenRepo, roleRepo RoleRepo)*AuthService{
 	return &AuthService{
 		userRepo:userRepo,
+		refreshTokenRepo:refreshTokenRepo,
+		roleRepo:roleRepo,
 	}
 }
 
@@ -33,40 +50,104 @@ type RegisterRequest struct{
 	Phone string `json:"phone"`
 }
 
+type RegisterResponse struct{
+	User *models.User `json:"user"`
+	AccessToken string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+type LoginRequest struct{
+	Email string `json:"email"`
+	Password string `json:"password"`
+}
+
 func (s *AuthService) Register(
 	ctx context.Context,
 	input RegisterRequest,
-) (*models.User,error){
-	email := strings.ToLower(input.Email)
-	existingUser,err := s.userRepo.FindByEmail(ctx,email)
-	if err == nil && existingUser != nil {
-		return nil, ErrEmailAlreadyExists
-	}
+) (*RegisterResponse, error){
+	// Check if the email already exists
+	existingUser, err := s.userRepo.FindByEmail(ctx, strings.ToLower(input.Email))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	hashedPassword, err := bcrypt.GenerateFromPassword(
-		[]byte(input.Password),
-		bcrypt.DefaultCost,
-	)
+	if existingUser != nil {
+		return nil, ErrEmailAlreadyExists
+	}
+	// Hash the password
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
 	name := strings.TrimSpace(input.Name)
-	passwordHash := string(hashedPassword)
-	user := &models.User{
-		Name: &name,
-		Email: &email,
-		PasswordHash: &passwordHash,
-		IsVerified: false,
-		IsActive: true,
-	}
 	phone := strings.TrimSpace(input.Phone)
-	if phone != "" {
-		user.Phone = &phone
+	user := &models.User{
+		Name: name,
+		Email: strings.ToLower(input.Email),
+		PasswordHash: string(hashedPassword),
+		Phone: phone,
 	}
-	if err := s.userRepo.Create(ctx, user); err != nil {
-        return nil, err
-    }
-    return user, nil
+
+	err = s.userRepo.Create(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+
+	roleid, err := s.roleRepo.FindIDByName(ctx, "CUSTOMER")
+	if err != nil {
+		return nil, err
+	}
+	err = s.roleRepo.AddUserRole(ctx, user.ID, roleid)
+	if err != nil {
+		return nil, err
+	}
+
+	refreshToken, err := utils.GenerateRefreshToken()
+	if err != nil {
+		return nil, err
+	}
+	rt := &models.RefreshToken{
+		TokenHash: refreshToken,
+		UserID: user.ID,
+	}
+	err = s.refreshTokenRepo.AddRefreshToken(ctx, rt)
+	if err != nil {
+		return nil, err
+	}
+
+	// geretate access token
+	accessToken, err := utils.GenerateJWT(user.ID, "CUSTOMER", 24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+
+	// declere a struct to hold the user and the tokens
+	response := &RegisterResponse{
+		User: user,
+		AccessToken: accessToken,
+		RefreshToken: refreshToken,
+	}
+	return response, nil
 }
+
+// func (s *AuthService) Login(
+// 	ctx context.Context,
+// 	input LoginRequest,
+// ) (*models.User,error){
+// 	email := strings.ToLower(input.Email)
+// 	user, err := s.userRepo.FindByEmail(ctx,email)
+// 	if err != nil {
+// 		return nil, err
+// 	}
+// 	if user == nil {
+// 		return nil, errors.New("invalid email or password")
+// 	}
+// 	if err := bcrypt.CompareHashAndPassword(
+// 		[]byte(user.PasswordHash),
+// 		[]byte(input.Password),
+// 	);
+// 	err != nil {
+// 		return nil, errors.New("invalid email or password")
+// 	}
+// 	// generate refresh token 
+	
+// }

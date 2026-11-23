@@ -16,6 +16,8 @@ func NewAuthController(authService *service.AuthService)*AuthController{
 		authService:authService,
 	}
 }
+
+
 type RegisterRequest struct{
 	Name string `json:"name" binding:"required"`
 	Email string `json:"email" binding:"required,email"`
@@ -38,7 +40,7 @@ func (c *AuthController) Register(ctx *gin.Context){
 		Password: req.Password,
 		Phone: req.Phone,
 	}
-	user,err:= c.authService.Register(ctx.Request.Context(),input)
+	response,err:= c.authService.Register(ctx.Request.Context(),input)
 	if err != nil {
 		if errors.Is(err, service.ErrEmailAlreadyExists) {
 			ctx.JSON(http.StatusConflict, gin.H{
@@ -61,11 +63,48 @@ func (c *AuthController) Register(ctx *gin.Context){
 	ctx.JSON(http.StatusCreated, gin.H{
 		"message": "User registered successfully",
 		"user": gin.H{
-			"id": user.ID,
-			"name": user.Name,
-			"email": user.Email,
-			"phone": user.Phone,
+			"id": response.User.ID,
+			"name": response.User.Name,
+			"email": response.User.Email,
+			"phone": response.User.Phone,
 		},	
 	
 	})
 }
+
+// type LoginRequest struct{
+// 	Email string `json:"email" binding:"required,email"`
+// 	Password string `json:"password" binding:"required"`
+// }
+
+// func (c *AuthController) Login(ctx *gin.Context){
+// 	var req LoginRequest
+// 	if err := ctx.ShouldBindJSON(&req); err != nil {
+// 		ctx.JSON(http.StatusBadRequest, gin.H{
+// 			"error": "Invalid login data",
+// 			"details": err.Error(),
+// 		})
+// 		return
+// 	}
+// 	input := service.LoginRequest{
+// 		Email: req.Email,
+// 		Password: req.Password,
+// 	}
+// 	user,err:= c.authService.Login(ctx.Request.Context(),input)
+// 	if err != nil {
+// 		ctx.JSON(http.StatusUnauthorized, gin.H{
+// 			"error": "Invalid email or password",
+// 		})
+// 		return
+// 	}
+	
+// 	ctx.JSON(http.StatusOK, gin.H{
+// 		"message": "Login successful",
+// 		"user": gin.H{
+// 			"id": user.ID,
+// 			"name": user.Name,
+// 			"email": user.Email,
+// 			"phone": user.Phone,
+// 		},
+// 	})
+// }

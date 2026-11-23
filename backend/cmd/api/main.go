@@ -16,7 +16,9 @@ func main() {
 		panic("Failed to connect to the database: " + err.Error())
 	}
 	userRepo := repository.NewUserRepo(db)
-	service := authService.NewAuthService(userRepo)
+	refreshTokenRepo := repository.NewRefreshTokenRepo(db)
+	roleRepo := repository.NewRoleRepo(db)
+	service := authService.NewAuthService(userRepo, refreshTokenRepo, roleRepo)
 	controller := authController.NewAuthController(service)
 
 	router := gin.Default()
