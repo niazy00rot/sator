@@ -1,0 +1,12 @@
+{
+  "home": {
+    "title": "Your favorite food",
+    "titleAccent": "delivered to your door",
+    "description": "Discover the best restaurants near you, order your meal in minutes, and track every step until it arrives.",
+    "locationLabel": "Delivery address",
+    "locationPlaceholder": "Enter your address or area",
+    "findFood": "Find food",
+    "fastDelivery": "Fast delivery",
+    "topRestaurants": "Hand-picked restaurants"
+  }
+}

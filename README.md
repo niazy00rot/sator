@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./frontend/customer/web/public/logo.png" alt="Sator Logo" width="300">
+</p>
+
 # Sator
 
 **Sator** is a food delivery platform that connects customers, restaurants, and delivery drivers through an integrated system.
@@ -11,6 +15,7 @@ The platform consists of four main applications, each designed for a specific ty
 | Application | Technologies |
 |---|---|
 | Customer App | Flutter, Dart |
+| Customer Dashboard | Next.js, TypeScript, Tailwind CSS |
 | Delivery App | Flutter, Dart |
 | Restaurant Dashboard | Next.js, TypeScript, Tailwind CSS |
 | Admin Dashboard | Next.js, TypeScript, Tailwind CSS |
@@ -29,6 +34,8 @@ Sator/
 │
 ├── frontend/
 │   ├── customer/       # Customer Mobile Application
+│   |   ├── mobile/     # Customer Mobile Application
+│   |   └── web/        # Customer Dashboard
 │   ├── delivery/       # Delivery Mobile Application
 │   ├── restaurant/     # Restaurant Dashboard
 │   └── admin/          # Admin Dashboard

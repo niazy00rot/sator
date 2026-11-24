@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --primary-color: #E43C00;
+  --primary-hover: #C93200;
+  
+  --background: #FFFCF8;
+  --foreground: #24201C;
+
+  --surface-color: #F3EDE2;
+}
+
+.dark {
+  --background: #171411;
+  --foreground: #F5F0E8;
+
+  --surface-color: #252019;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html[dir="rtl"] {
+  --font-sans: var(--font-arabic);
+}
+
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--primary-color), transparent 50%);
+  color: #fff;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--primary-color);
+}
