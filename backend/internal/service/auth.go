@@ -26,7 +26,7 @@ type RefreshTokenRepo interface{
 
 type RoleRepo interface{
 	FindIDByName(ctx context.Context, name string)(uuid.UUID,error)
-	AddUserRole(ctx context.Context, userID uuid.UUID, roleID uuid.UUID)error
+	FindByID(ctx context.Context, id uuid.UUID)(*models.Role,error)
 }
 
 type AuthService struct{
@@ -78,6 +78,10 @@ func (s *AuthService) Register(
 	if err != nil {
 		return nil, err
 	}
+	roleid, err := s.roleRepo.FindIDByName(ctx, "CUSTOMER")
+	if err != nil {
+		return nil, err
+	}
 	name := strings.TrimSpace(input.Name)
 	phone := strings.TrimSpace(input.Phone)
 	user := &models.User{
@@ -85,18 +89,10 @@ func (s *AuthService) Register(
 		Email: strings.ToLower(input.Email),
 		PasswordHash: string(hashedPassword),
 		Phone: phone,
+		Role_id: roleid,
 	}
 
 	err = s.userRepo.Create(ctx, user)
-	if err != nil {
-		return nil, err
-	}
-
-	roleid, err := s.roleRepo.FindIDByName(ctx, "CUSTOMER")
-	if err != nil {
-		return nil, err
-	}
-	err = s.roleRepo.AddUserRole(ctx, user.ID, roleid)
 	if err != nil {
 		return nil, err
 	}
@@ -129,25 +125,52 @@ func (s *AuthService) Register(
 	return response, nil
 }
 
-// func (s *AuthService) Login(
-// 	ctx context.Context,
-// 	input LoginRequest,
-// ) (*models.User,error){
-// 	email := strings.ToLower(input.Email)
-// 	user, err := s.userRepo.FindByEmail(ctx,email)
-// 	if err != nil {
-// 		return nil, err
-// 	}
-// 	if user == nil {
-// 		return nil, errors.New("invalid email or password")
-// 	}
-// 	if err := bcrypt.CompareHashAndPassword(
-// 		[]byte(user.PasswordHash),
-// 		[]byte(input.Password),
-// 	);
-// 	err != nil {
-// 		return nil, errors.New("invalid email or password")
-// 	}
-// 	// generate refresh token 
-	
-// }
+func (s *AuthService) Login(
+	ctx context.Context,
+	input LoginRequest,
+) (*RegisterResponse,error){
+	email := strings.ToLower(input.Email)
+	user, err := s.userRepo.FindByEmail(ctx,email)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		return nil, errors.New("invalid email or password")
+	}
+	if err := bcrypt.CompareHashAndPassword(
+		[]byte(user.PasswordHash),
+		[]byte(input.Password),
+	);
+	err != nil {
+		return nil, errors.New("invalid email or password")
+	}
+	// git role name by role id
+	role, err := s.roleRepo.FindByID(ctx, user.Role_id)
+	if err != nil {
+		return nil, err
+	}
+	accessToken, err := utils.GenerateJWT(user.ID, role.Name, 24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+
+	refreshToken, err := utils.GenerateRefreshToken()
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.refreshTokenRepo.AddRefreshToken(ctx, &models.RefreshToken{
+		TokenHash: refreshToken,
+		UserID: user.ID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := &RegisterResponse{
+		User: user,
+		AccessToken: accessToken,
+		RefreshToken: refreshToken,
+	}
+	return response,nil	
+
+}

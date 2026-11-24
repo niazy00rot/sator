@@ -11,6 +11,6 @@ func RegisterAuthRouter(
 		authRouters := router.Group("/auth")
 		{
 			authRouters.POST("/register",authController.Register)
-			// authRouters.POST("/login",authController.Login)
+			authRouters.POST("/login",authController.Login)
 		}
 }

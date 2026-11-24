@@ -18,8 +18,8 @@ type User struct {
 	IsActive     bool       `gorm:"not null;default:true" json:"is_active"`
 	CreatedAt    time.Time  `gorm:"not null" json:"created_at"`
 	UpdatedAt    time.Time  `gorm:"not null" json:"updated_at"`
-
-	Roles 		  []Role 			 `gorm:"many2many:user_roles;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"roles"`
+	Role_id	     uuid.UUID  `gorm:"type:uuid;not null" json:"role_id"` 
+	Role         Role       `gorm:"foreignKey:Role_id;references:ID;constraint:OnDelete:SET NULL;" json:"role"`
 	RefreshTokens []RefreshToken 	 `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"refresh_tokens"`
 	AuthProviders []UserAuthProvider `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"auth_providers"`
 }
@@ -29,7 +29,6 @@ type Role struct{
 	Name        string     `gorm:"type:varchar(50);unique;not null" json:"name"`
 	Description string    `gorm:"type:text" json:"description"`
 	CreatedAt   time.Time  `gorm:"not null" json:"created_at"`
-	
 	RolesPermissions []RolePermission `gorm:"foreignKey:RoleID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"roles_permissions"`
 }
 
@@ -40,13 +39,6 @@ type Permission struct{
 	RolesPermissions []RolePermission `gorm:"foreignKey:PermissionID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"roles_permissions"`
 }
 
-type UserRole struct{
-	UserID 	  uuid.UUID  `gorm:"type:uuid;primaryKey" json:"user_id"`
-	User 	  User       `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE"`
-	RoleID    uuid.UUID  `gorm:"type:uuid;primaryKey" json:"role_id"`
-	Role 	  Role       `gorm:"foreignKey:RoleID;references:ID;constraint:OnDelete:CASCADE"`
-	CreatedAt time.Time  `gorm:"not null" json:"created_at"`	
-}
 
 type RolePermission struct{
 	RoleID       uuid.UUID  `gorm:"type:uuid;primaryKey" json:"role_id"`

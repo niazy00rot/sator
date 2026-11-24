@@ -1,13 +1,53 @@
-
 package database
 
 import (
+	"fmt"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"sator.local/backend/internal/models"
 )
 
+const defaultSeedPassword = "SatorTest123!"
+
 func Seed(db *gorm.DB) error {
-	return db.Transaction(func(tx *gorm.DB) error {
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(defaultSeedPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("hash default seed password: %w", err)
+	}
+
+	err = db.Transaction(func(tx *gorm.DB) error {
+		for _, legacyTable := range []string{"userroles", "user_roles"} {
+			if err := tx.Migrator().DropTable(legacyTable); err != nil {
+				return fmt.Errorf("drop legacy %s table: %w", legacyTable, err)
+			}
+		}
+
+		tablesToDrop := []interface{}{
+			&models.RefreshToken{},
+			&models.UserAuthProvider{},
+			&models.RolePermission{},
+			&models.User{},
+			&models.Permission{},
+			&models.Role{},
+		}
+		for _, table := range tablesToDrop {
+			if err := tx.Migrator().DropTable(table); err != nil {
+				return fmt.Errorf("drop table for %T: %w", table, err)
+			}
+		}
+
+		if err := tx.AutoMigrate(
+			&models.Role{},
+			&models.Permission{},
+			&models.User{},
+			&models.RolePermission{},
+			&models.RefreshToken{},
+			&models.UserAuthProvider{},
+		); err != nil {
+			return fmt.Errorf("recreate application tables: %w", err)
+		}
 
 		// 1. Default Roles
 		roles := []models.Role{
@@ -20,7 +60,7 @@ func Seed(db *gorm.DB) error {
 		for _, role := range roles {
 			if err := tx.Where("name = ?", role.Name).
 				FirstOrCreate(&role).Error; err != nil {
-				return err
+				return fmt.Errorf("seed role %q: %w", role.Name, err)
 			}
 		}
 
@@ -49,7 +89,7 @@ func Seed(db *gorm.DB) error {
 		for _, permission := range permissions {
 			if err := tx.Where("name = ?", permission.Name).
 				FirstOrCreate(&permission).Error; err != nil {
-				return err
+				return fmt.Errorf("seed permission %q: %w", permission.Name, err)
 			}
 		}
 
@@ -93,13 +133,13 @@ func Seed(db *gorm.DB) error {
 			var role models.Role
 			if err := tx.Where("name = ?", roleName).
 				First(&role).Error; err != nil {
-				return err
+				return fmt.Errorf("find role %q: %w", roleName, err)
 			}
 			for _, permissionName := range permissionNames {
 				var permission models.Permission
 				if err := tx.Where("name = ?", permissionName).
 					First(&permission).Error; err != nil {
-					return err
+					return fmt.Errorf("find permission %q: %w", permissionName, err)
 				}
 				rolePermission := models.RolePermission{
 					RoleID:       role.ID,
@@ -110,10 +150,55 @@ func Seed(db *gorm.DB) error {
 					role.ID,
 					permission.ID,
 				).FirstOrCreate(&rolePermission).Error; err != nil {
-					return err
+					return fmt.Errorf("seed role permission %q for %q: %w", permissionName, roleName, err)
 				}
 			}
 		}
+
+		accounts := []struct {
+			name  string
+			email string
+			phone string
+			role  string
+		}{
+			{"Sator Admin", "admin@sator.local", "+15550001001", "ADMIN"},
+			{"Sator Driver 1", "driver1@sator.local", "+15550001002", "DRIVER"},
+			{"Sator Driver 2", "driver2@sator.local", "+15550001003", "DRIVER"},
+			{"Sator Driver 3", "driver3@sator.local", "+15550001004", "DRIVER"},
+			{"Sator Restaurant 1", "restaurant1@sator.local", "+15550001005", "RESTAURANT_OWNER"},
+			{"Sator Restaurant 2", "restaurant2@sator.local", "+15550001006", "RESTAURANT_OWNER"},
+			{"Sator Customer 1", "customer1@sator.local", "+15550001007", "CUSTOMER"},
+			{"Sator Customer 2", "customer2@sator.local", "+15550001008", "CUSTOMER"},
+			{"Sator Customer 3", "customer3@sator.local", "+15550001009", "CUSTOMER"},
+		}
+
+		for _, account := range accounts {
+			var role models.Role
+			if err := tx.Where("name = ?", account.role).First(&role).Error; err != nil {
+				return fmt.Errorf("find role %q for seed account %q: %w", account.role, account.email, err)
+			}
+
+			user := models.User{
+				Name:         account.name,
+				Email:        account.email,
+				Phone:        account.phone,
+				PasswordHash: string(passwordHash),
+				Role_id:      role.ID,
+				IsVerified:   true,
+				IsActive:     true,
+				CreatedAt:    time.Now(),
+				UpdatedAt:    time.Now(),
+			}
+			if err := tx.Create(&user).Error; err != nil {
+				return fmt.Errorf("create seed account %q: %w", account.email, err)
+			}
+		}
+
 		return nil
 	})
+	if err != nil {
+		return fmt.Errorf("reset and seed database: %w", err)
+	}
+
+	return nil
 }
