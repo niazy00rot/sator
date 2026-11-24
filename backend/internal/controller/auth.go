@@ -3,6 +3,7 @@ import(
 	"errors"
 	"net/http"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"sator.local/backend/internal/service"
 )
@@ -159,4 +160,42 @@ func (c *AuthController) Login(ctx *gin.Context){
 			"phone": response.User.Phone,
 		},
 	})
+}
+
+
+// GetMe retrieves the authenticated user's information.
+func (c *AuthController) GetMe(ctx *gin.Context) {
+    userID, exists := ctx.Get("user_id")
+    if !exists {
+        ctx.JSON(http.StatusUnauthorized, gin.H{
+            "error": "User not authenticated",
+        })
+        return
+    }
+    userIDString, ok := userID.(string)
+    if !ok {
+        ctx.JSON(http.StatusUnauthorized, gin.H{
+            "error": "Invalid user ID",
+        })
+        return
+    }
+    id, err := uuid.Parse(userIDString)
+    if err != nil {
+        ctx.JSON(http.StatusUnauthorized, gin.H{
+            "error": "Invalid user ID",
+        })
+        return
+    }
+    user, err := c.authService.GetMe(ctx.Request.Context(), id)
+
+    if err != nil {
+        ctx.JSON(http.StatusInternalServerError, gin.H{
+            "error": "Failed to retrieve user",
+        })
+        return
+    }
+    ctx.JSON(http.StatusOK, gin.H{
+        "message": "User retrieved successfully",
+        "data":    user,
+    })
 }

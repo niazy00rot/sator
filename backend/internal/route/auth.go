@@ -2,6 +2,7 @@ package route
 import(
 	"github.com/gin-gonic/gin"
 	"sator.local/backend/internal/controller"
+	"sator.local/backend/internal/middleware"
 )
 
 func RegisterAuthRouter(
@@ -12,5 +13,6 @@ func RegisterAuthRouter(
 		{
 			authRouters.POST("/register",authController.Register)
 			authRouters.POST("/login",authController.Login)
+			authRouters.GET("/me", middleware.Authenticate(), authController.GetMe)
 		}
 }

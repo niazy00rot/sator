@@ -17,6 +17,7 @@ var ErrEmailAlreadyExists = errors.New("email already exists")
 type UserRepo interface{
 	Create(ctx context.Context,user *models.User)error
 	FindByEmail(ctx context.Context,email string)(*models.User,error)
+	FindByID(ctx context.Context,id uuid.UUID)(*models.User,error)
 }
 
 type RefreshTokenRepo interface{
@@ -59,6 +60,14 @@ type RegisterResponse struct{
 type LoginRequest struct{
 	Email string `json:"email"`
 	Password string `json:"password"`
+}
+
+type UserProfileResponse struct {
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Email string    `json:"email"`
+	Phone string    `json:"phone"`
+	Role  string    `json:"role"`
 }
 
 func (s *AuthService) Register(
@@ -173,4 +182,23 @@ func (s *AuthService) Login(
 	}
 	return response,nil	
 
+}
+
+func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID)(*UserProfileResponse,error){
+	res,err := s.userRepo.FindByID(ctx,userID)
+	if err != nil {
+		return nil, err
+	}
+	role, err := s.roleRepo.FindByID(ctx,res.Role_id)
+	if err != nil {
+		return nil, err
+	}
+	user := &UserProfileResponse{
+		ID:    res.ID,
+		Name:  res.Name,
+		Email: res.Email,
+		Phone: res.Phone,
+		Role:  role.Name,
+	}
+	return user,nil
 }
