@@ -33,7 +33,7 @@ The platform consists of four main applications, each designed for a specific ty
 Sator/
 │
 ├── frontend/
-│   ├── customer/       # Customer Mobile Application
+│   ├── customer/       
 │   |   ├── mobile/     # Customer Mobile Application
 │   |   └── web/        # Customer Dashboard
 │   ├── delivery/       # Delivery Mobile Application
@@ -41,6 +41,43 @@ Sator/
 │   └── admin/          # Admin Dashboard
 │
 ├── backend/            # Go + Gin Backend API
+│   ├── cmd/
+│   │   └── api/
+│   │       └── main.go
+│   ├── internal/
+│   │   ├── config/
+│   │   │   └── database/
+│   │   │       ├── database.go
+│   │   │       └── migrate.go
+│   │   ├── controller/ # HTTP request handlers
+│   │   │   └── auth.go
+│   │   ├── middleware/
+│   │   │   ├── auth.go
+│   │   │   └── authorization.go
+│   │   ├── models/
+│   │   │   └── user.go
+│   │   ├── repository/ # Database access
+│   │   │   ├── authorization.go
+│   │   │   ├── refresh_token.go
+│   │   │   ├── roles.go
+│   │   │   └── user.go
+│   │   ├── route/
+│   │   │   └── auth.go
+│   │   ├── service/    # Application/business logic
+│   │   │   ├── auth.go
+│   │   │   └── authorization.go
+│   │   ├── shared/
+│   │   │   ├── errors/
+│   │   │   ├── pagination/
+│   │   │   ├── response/
+│   │   │   └── validator/
+│   │   └── utils/
+│   │       ├── jwt.go
+│   │       └── refresh_token.go
+│   ├── .gitignore
+│   ├── go.mod
+│   ├── go.sum
+│   └── seed.go
 │
 ├── docs/               # Project Documentation
 │
