@@ -2,12 +2,17 @@ package main
 
 import (
 	"log"
+	"net/http"
+	"os"
+
 	"github.com/gin-gonic/gin"
+
 	"sator.local/backend/internal/config/database"
-	"sator.local/backend/internal/repository"
 	authController "sator.local/backend/internal/controller"
-	authService "sator.local/backend/internal/service"
+	"sator.local/backend/internal/middleware"
+	"sator.local/backend/internal/repository"
 	authRoutes "sator.local/backend/internal/route"
+	authService "sator.local/backend/internal/service"
 )
 
 func main() {
@@ -22,10 +27,23 @@ func main() {
 	controller := authController.NewAuthController(service)
 
 	router := gin.Default()
-	api:= router.Group("/api")
+	router.Use(middleware.CORS())
+
+	healthHandler := func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	}
+	router.GET("/", healthHandler)
+	router.HEAD("/", healthHandler)
+	router.GET("/health", healthHandler)
+
+	api := router.Group("/api")
 	authRoutes.RegisterAuthRouter(api, controller)
-	log.Println("Starting server on :8080")
-	if err := router.Run(":8080"); err != nil {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	log.Printf("Starting server on :%s", port)
+	if err := router.Run(":" + port); err != nil {
 		log.Fatal("Failed to start server: ", err)
 	}
 }
