@@ -36,6 +36,35 @@ func TestCORSHandlesAllowedPreflight(t *testing.T) {
 	}
 }
 
+func TestCORSAllowsLocalFrontendAlongsideConfiguredOrigins(t *testing.T) {
+	t.Setenv("CORS_ALLOWED_ORIGINS", "https://customer.example.com")
+	gin.SetMode(gin.TestMode)
+
+	router := gin.New()
+	router.Use(CORS())
+	router.POST("/api/auth/login", func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+
+	request := httptest.NewRequest(http.MethodOptions, "/api/auth/login", nil)
+	request.Header.Set("Origin", "http://localhost:3000")
+	request.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	request.Header.Set("Access-Control-Request-Headers", "content-type")
+	response := httptest.NewRecorder()
+
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("expected status %d, got %d", http.StatusNoContent, response.Code)
+	}
+	if got := response.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:3000" {
+		t.Fatalf("expected local frontend origin, got %q", got)
+	}
+	if got := response.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+		t.Fatalf("expected credentials header, got %q", got)
+	}
+}
+
 func TestCORSDoesNotAllowUnconfiguredOrigin(t *testing.T) {
 	t.Setenv("CORS_ALLOWED_ORIGINS", "https://customer.example.com")
 	gin.SetMode(gin.TestMode)
