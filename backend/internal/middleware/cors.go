@@ -10,7 +10,7 @@ import (
 
 func CORS() gin.HandlerFunc {
 	allowedOrigins := make(map[string]struct{})
-	configuredOrigins := "http://localhost:3000," + os.Getenv("CORS_ALLOWED_ORIGINS")
+	configuredOrigins := "http://localhost:3000,https://satorgo.vercel.app," + os.Getenv("CORS_ALLOWED_ORIGINS")
 	for _, origin := range strings.Split(configuredOrigins, ",") {
 		origin = strings.TrimSpace(origin)
 		if origin != "" {
