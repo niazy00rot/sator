@@ -119,6 +119,13 @@ A web dashboard for platform administration:
 
 The backend provides a centralized API that connects all four applications.
 
+The customer web app sends authentication requests through its own origin
+(`/api/auth/login`, `/api/auth/register`, and `/api/auth/me`), avoiding browser
+CORS and third-party-cookie restrictions. Set `NEXT_PUBLIC_API_URL` in the
+customer web deployment to the backend base URL, for example
+`https://sator-x41h.onrender.com`. The backend's `CORS_ALLOWED_ORIGINS` setting
+is used by clients that call the backend directly.
+
 Main responsibilities include:
 - Authentication and authorization
 - User and role management

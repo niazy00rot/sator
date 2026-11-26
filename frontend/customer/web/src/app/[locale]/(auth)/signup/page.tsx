@@ -13,6 +13,7 @@ import {
 } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import { apiErrorMessage } from "@/lib/api";
 
 type FormErrors = {
   name?: string;
@@ -104,27 +105,22 @@ export default function SignupPage() {
     const password = String(formData.get("password"));
 
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/auth/register`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            name,
-            email,
-            phone,
-            password,
-          }),
-        }
-      );
-
-      const data = await response.json();
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          name,
+          email,
+          phone,
+          password,
+        }),
+      });
 
       if (!response.ok) {
-        throw new Error(data.message || "Registration failed");
+        throw new Error(await apiErrorMessage(response, "Registration failed"));
       }
 
       setSuccess("Your account has been created successfully!");

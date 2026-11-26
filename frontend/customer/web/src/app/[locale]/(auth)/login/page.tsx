@@ -11,6 +11,7 @@ import {
 } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import { apiErrorMessage } from "@/lib/api";
 
 type FormErrors = {
   email?: string;
@@ -74,27 +75,20 @@ export default function LoginPage() {
     const password = String(formData.get("password"));
 
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/auth/login`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            email,
-            password,
-          }),
-        }
-      );
-
-      const data = await response.json();
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
 
       if (!response.ok) {
-        throw new Error(
-          data.message || "Invalid email or password"
-        );
+        throw new Error(await apiErrorMessage(response, "Login failed"));
       }
 
       setSuccess("You have logged in successfully!");
