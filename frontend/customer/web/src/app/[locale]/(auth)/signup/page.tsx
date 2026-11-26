@@ -1,21 +1,177 @@
+
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { MdEmail, MdLock, MdPerson, MdPhone, MdVisibility, MdVisibilityOff } from "react-icons/md";
+import {
+  MdEmail,
+  MdLock,
+  MdPerson,
+  MdPhone,
+  MdVisibility,
+  MdVisibilityOff,
+} from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
 
+type FormErrors = {
+  name?: string;
+  email?: string;
+  phone?: string;
+  password?: string;
+  terms?: string;
+};
+
 export default function SignupPage() {
   const t = useTranslations("auth.signup");
+
   const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   useEffect(() => {
     document.title = "Sign up | Sator";
   }, []);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const validateForm = (formData: FormData): FormErrors => {
+    const errors: FormErrors = {};
+
+    const name = String(formData.get("name") ?? "").trim();
+    const email = String(formData.get("email") ?? "").trim();
+    const phone = String(formData.get("phone") ?? "").trim();
+    const password = String(formData.get("password") ?? "");
+    const terms = formData.get("terms");
+
+    if (!name) {
+      errors.name = "Please enter your full name";
+    } else if (name.length < 3) {
+      errors.name = "Name must be at least 3 characters";
+    }
+
+    if (!email) {
+      errors.email = "Please enter your email address";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.email = "Please enter a valid email address";
+    }
+
+    const normalizedPhone = phone.replace(/[\s()-]/g, "");
+
+    if (!phone) {
+      errors.phone = "Please enter your phone number";
+    } else if (!/^\+?[0-9]{8,15}$/.test(normalizedPhone)) {
+      errors.phone = "Please enter a valid phone number";
+    }
+
+    if (!password) {
+      errors.password = "Please enter a password";
+    } else if (password.length < 8) {
+      errors.password = "Password must be at least 8 characters";
+    }
+
+    if (!terms) {
+      errors.terms = "You must agree to the terms and privacy policy";
+    }
+
+    return errors;
+  };
+
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    setError("");
+    setSuccess("");
+
+    const validationErrors = validateForm(formData);
+
+    setErrors(validationErrors);
+
+    if (Object.keys(validationErrors).length > 0) {
+      return;
+    }
+
+    setIsLoading(true);
+
+    const name = String(formData.get("name")).trim();
+    const email = String(formData.get("email")).trim();
+    const phone = String(formData.get("phone")).trim();
+    const password = String(formData.get("password"));
+
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/auth/register`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name,
+            email,
+            phone,
+            password,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Registration failed");
+      }
+
+      setSuccess("Your account has been created successfully!");
+      setErrors({});
+      form.reset();
+      setShowPassword(false);
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong"
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const getFieldClass = (hasError: boolean) =>
+    `flex h-14 items-center gap-3 rounded-2xl border ${
+      hasError
+        ? "border-red-500/70 ring-4 ring-red-500/5"
+        : "border-[var(--foreground)]/10 focus-within:border-[var(--primary-color)] focus-within:ring-4 focus-within:ring-[var(--primary-color)]/10"
+    } bg-[var(--surface-color)]/45 px-4 transition`;
+
+  const getIconClass = (hasError: boolean) =>
+    `shrink-0 ${
+      hasError ? "text-red-500" : "text-[var(--foreground)]/45"
+    }`;
+
+  const inputClass =
+    "min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--foreground)]/35";
+
+  const renderFieldError = (
+    field: keyof FormErrors,
+    id: string
+  ) => {
+    const message = errors[field];
+
+    if (!message) return null;
+
+    return (
+      <p
+        id={id}
+        className="mt-2 text-xs font-medium text-red-500"
+      >
+        {message}
+      </p>
+    );
   };
 
   return (
@@ -23,92 +179,267 @@ export default function SignupPage() {
       <div className="flex items-center justify-center px-5 py-28 sm:px-10 lg:px-16">
         <div className="w-full max-w-[460px]">
           <div className="mb-7">
-            <p className="mb-2 text-sm font-black text-[var(--primary-color)]">{t("eyebrow")}</p>
-            <h1 className="text-4xl font-black tracking-tight text-[var(--foreground)]">{t("title")}</h1>
-            <p className="mt-3 text-sm leading-6 text-[var(--foreground)]/55">{t("description")}</p>
+            <p className="mb-2 text-sm font-black text-[var(--primary-color)]">
+              {t("eyebrow")}
+            </p>
+
+            <h1 className="text-4xl font-black tracking-tight text-[var(--foreground)]">
+              {t("title")}
+            </h1>
+
+            <p className="mt-3 text-sm leading-6 text-[var(--foreground)]/55">
+              {t("description")}
+            </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="grid gap-4">
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="grid gap-4"
+          >
+            {/* Name */}
             <label className="block">
-              <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">{t("name")}</span>
-              <span className="flex h-14 items-center gap-3 rounded-2xl border border-[var(--foreground)]/10 bg-[var(--surface-color)]/45 px-4 transition focus-within:border-[var(--primary-color)] focus-within:ring-4 focus-within:ring-[var(--primary-color)]/10">
-                <MdPerson size={20} className="shrink-0 text-[var(--foreground)]/45" />
-                <input type="text" required autoComplete="name" placeholder={t("namePlaceholder")} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--foreground)]/35" />
+              <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">
+                {t("name")}
               </span>
+
+              <span className={getFieldClass(Boolean(errors.name))}>
+                <MdPerson
+                  size={20}
+                  className={getIconClass(Boolean(errors.name))}
+                />
+
+                <input
+                  type="text"
+                  name="name"
+                  autoComplete="name"
+                  placeholder={t("namePlaceholder")}
+                  aria-invalid={Boolean(errors.name)}
+                  aria-describedby={
+                    errors.name ? "name-error" : undefined
+                  }
+                  className={inputClass}
+                />
+              </span>
+
+              {renderFieldError("name", "name-error")}
             </label>
 
+            {/* Email and Phone */}
             <div className="grid gap-4 sm:grid-cols-2">
+              {/* Email */}
               <label className="block">
-                <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">{t("email")}</span>
-                <span className="flex h-14 items-center gap-3 rounded-2xl border border-[var(--foreground)]/10 bg-[var(--surface-color)]/45 px-4 transition focus-within:border-[var(--primary-color)] focus-within:ring-4 focus-within:ring-[var(--primary-color)]/10">
-                  <MdEmail size={20} className="shrink-0 text-[var(--foreground)]/45" />
-                  <input type="email" required autoComplete="email" placeholder={t("emailPlaceholder")} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--foreground)]/35" />
+                <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">
+                  {t("email")}
                 </span>
+
+                <span className={getFieldClass(Boolean(errors.email))}>
+                  <MdEmail
+                    size={20}
+                    className={getIconClass(Boolean(errors.email))}
+                  />
+
+                  <input
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    placeholder={t("emailPlaceholder")}
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={
+                      errors.email ? "email-error" : undefined
+                    }
+                    className={inputClass}
+                  />
+                </span>
+
+                {renderFieldError("email", "email-error")}
               </label>
 
+              {/* Phone */}
               <label className="block">
-                <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">{t("phone")}</span>
-                <span className="flex h-14 items-center gap-3 rounded-2xl border border-[var(--foreground)]/10 bg-[var(--surface-color)]/45 px-4 transition focus-within:border-[var(--primary-color)] focus-within:ring-4 focus-within:ring-[var(--primary-color)]/10">
-                  <MdPhone size={20} className="shrink-0 text-[var(--foreground)]/45" />
-                  <input type="tel" required autoComplete="tel" placeholder={t("phonePlaceholder")} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--foreground)]/35" />
+                <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">
+                  {t("phone")}
                 </span>
+
+                <span className={getFieldClass(Boolean(errors.phone))}>
+                  <MdPhone
+                    size={20}
+                    className={getIconClass(Boolean(errors.phone))}
+                  />
+
+                  <input
+                    type="tel"
+                    name="phone"
+                    autoComplete="tel"
+                    placeholder={t("phonePlaceholder")}
+                    aria-invalid={Boolean(errors.phone)}
+                    aria-describedby={
+                      errors.phone ? "phone-error" : undefined
+                    }
+                    className={inputClass}
+                  />
+                </span>
+
+                {renderFieldError("phone", "phone-error")}
               </label>
             </div>
 
+            {/* Password */}
             <label className="block">
-              <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">{t("password")}</span>
-              <span className="flex h-14 items-center gap-3 rounded-2xl border border-[var(--foreground)]/10 bg-[var(--surface-color)]/45 px-4 transition focus-within:border-[var(--primary-color)] focus-within:ring-4 focus-within:ring-[var(--primary-color)]/10">
-                <MdLock size={20} className="shrink-0 text-[var(--foreground)]/45" />
-                <input type={showPassword ? "text" : "password"} required minLength={8} autoComplete="new-password" placeholder={t("passwordPlaceholder")} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--foreground)]/35" />
-                <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="grid size-9 shrink-0 place-items-center rounded-full text-[var(--foreground)]/55 transition hover:bg-[var(--surface-color)] hover:text-[var(--foreground)]" aria-label={showPassword ? t("hidePassword") : t("showPassword")}>
-                  {showPassword ? <MdVisibilityOff size={20} /> : <MdVisibility size={20} />}
+              <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">
+                {t("password")}
+              </span>
+
+              <span className={getFieldClass(Boolean(errors.password))}>
+                <MdLock
+                  size={20}
+                  className={getIconClass(Boolean(errors.password))}
+                />
+
+                <input
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  autoComplete="new-password"
+                  placeholder={t("passwordPlaceholder")}
+                  aria-invalid={Boolean(errors.password)}
+                  aria-describedby={
+                    errors.password ? "password-error" : undefined
+                  }
+                  className={inputClass}
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowPassword((visible) => !visible)
+                  }
+                  className="grid size-9 shrink-0 place-items-center rounded-full text-[var(--foreground)]/55 transition hover:bg-[var(--surface-color)] hover:text-[var(--foreground)]"
+                  aria-label={
+                    showPassword
+                      ? t("hidePassword")
+                      : t("showPassword")
+                  }
+                >
+                  {showPassword ? (
+                    <MdVisibilityOff size={20} />
+                  ) : (
+                    <MdVisibility size={20} />
+                  )}
                 </button>
               </span>
+
+              {renderFieldError("password", "password-error")}
             </label>
 
-            <div className="flex items-start gap-3 text-xs leading-5 text-[var(--foreground)]/60">
-              <input type="checkbox" required className="mt-1 size-4 accent-[var(--primary-color)]" />
-              <span>
-                {t("agree")}{" "}
-                <Link
-                  href="/terms"
-                  className="font-bold transition-colors hover:text-[var(--primary-hover)]"
-                >
-                  {t("terms")}
-                </Link>{" "}
-                {t("and")}{" "}
-                <Link
-                  href="/privacy"
-                  className="font-bold transition-colors hover:text-[var(--primary-hover)]"
-                >
-                  {t("privacy")}
-                </Link>
-                .
-              </span>
+            {/* Terms and Privacy */}
+            <div>
+              <div className="flex items-start gap-3 text-xs leading-5 text-[var(--foreground)]/60">
+                <input
+                  type="checkbox"
+                  name="terms"
+                  aria-invalid={Boolean(errors.terms)}
+                  aria-describedby={
+                    errors.terms ? "terms-error" : undefined
+                  }
+                  className="mt-1 size-4 accent-[var(--primary-color)]"
+                />
+
+                <span>
+                  {t("agree")}{" "}
+                  <Link
+                    href="/terms"
+                    className="font-bold transition-colors hover:text-[var(--primary-hover)]"
+                  >
+                    {t("terms")}
+                  </Link>{" "}
+                  {t("and")}{" "}
+                  <Link
+                    href="/privacy"
+                    className="font-bold transition-colors hover:text-[var(--primary-hover)]"
+                  >
+                    {t("privacy")}
+                  </Link>
+                  .
+                </span>
+              </div>
+
+              {renderFieldError("terms", "terms-error")}
             </div>
 
-            <button type="submit" className="mt-1 h-14 w-full cursor-pointer rounded-2xl bg-[var(--primary-color)] text-sm font-black text-white transition hover:-translate-y-0.5 hover:bg-[var(--primary-hover)]">
-              {t("submit")}
+            {/* Submit */}
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="mt-1 h-14 w-full cursor-pointer rounded-2xl bg-[var(--primary-color)] text-sm font-black text-white transition hover:-translate-y-0.5 hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isLoading
+                ? "Creating account..."
+                : t("submit")}
             </button>
           </form>
 
+          {/* Backend Error */}
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-3 rounded-2xl border border-red-500/15 bg-red-500/5 px-4 py-3"
+            >
+              <span className="mt-0.5 font-bold text-red-500">
+                !
+              </span>
+
+              <p className="text-sm leading-6 text-red-500">
+                {error}
+              </p>
+            </div>
+          )}
+
+          {/* Success Message */}
+          {success && (
+            <div
+              role="status"
+              className="mt-4 rounded-2xl border border-green-500/15 bg-green-500/5 px-4 py-3"
+            >
+              <p className="text-sm leading-6 text-green-600">
+                {success}
+              </p>
+            </div>
+          )}
+
           <p className="mt-6 text-center text-sm text-[var(--foreground)]/65">
             {t("loginPrompt")}{" "}
-            <Link href="/login" className="font-black text-[var(--primary-color)] hover:text-[var(--primary-hover)]">{t("loginLink")}</Link>
+            <Link
+              href="/login"
+              className="font-black text-[var(--primary-color)] hover:text-[var(--primary-hover)]"
+            >
+              {t("loginLink")}
+            </Link>
           </p>
         </div>
       </div>
 
+      {/* Visual Side */}
       <div className="relative hidden overflow-hidden bg-[var(--primary-color)] lg:block">
         <div className="absolute -end-24 -top-24 size-72 rounded-full border-[50px] border-white/10" />
+
         <div className="absolute -bottom-32 -start-20 size-96 rounded-full bg-[#ff7a38]/25" />
+
         <div className="absolute bottom-[12%] end-[10%] w-[80%] text-end">
           <div className="mb-8 flex items-center justify-end gap-3 text-white/80">
-            <span className="text-sm font-bold tracking-[.18em]">{t("visualEyebrow")}</span>
+            <span className="text-sm font-bold tracking-[.18em]">
+              {t("visualEyebrow")}
+            </span>
+
             <span className="h-px w-12 bg-white/50" />
           </div>
-          <h2 className="text-5xl font-black leading-[1.12] text-white">{t("visualTitle")}</h2>
-          <p className="ms-auto mt-5 max-w-md text-lg leading-8 text-white/75">{t("visualDescription")}</p>
+
+          <h2 className="text-5xl font-black leading-[1.12] text-white">
+            {t("visualTitle")}
+          </h2>
+
+          <p className="ms-auto mt-5 max-w-md text-lg leading-8 text-white/75">
+            {t("visualDescription")}
+          </p>
         </div>
       </div>
     </section>
