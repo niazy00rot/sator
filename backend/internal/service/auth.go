@@ -20,9 +20,10 @@ type UserRepo interface{
 	FindByID(ctx context.Context,id uuid.UUID)(*models.User,error)
 }
 
-type RefreshTokenRepo interface{
-	AddRefreshToken(ctx context.Context, rt *models.RefreshToken)error
-	FindIDByRefreshToken(ctx context.Context, rt models.RefreshToken)(uuid.UUID,error)
+type RefreshTokenRepo interface {
+	AddRefreshToken(ctx context.Context, rt *models.RefreshToken) error
+	FindByTokenHash(ctx context.Context, tokenHash string) (*models.RefreshToken, error)
+	RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
 }
 
 type RoleRepo interface{
@@ -112,7 +113,9 @@ func (s *AuthService) Register(
 	}
 	rt := &models.RefreshToken{
 		TokenHash: refreshToken,
-		UserID: user.ID,
+		UserID:    user.ID,
+		ExpiresAt: time.Now().UTC().Add(7 * 24 * time.Hour),
+		CreatedAt: time.Now().UTC(),
 	}
 	err = s.refreshTokenRepo.AddRefreshToken(ctx, rt)
 	if err != nil {
@@ -170,7 +173,9 @@ func (s *AuthService) Login(
 
 	err = s.refreshTokenRepo.AddRefreshToken(ctx, &models.RefreshToken{
 		TokenHash: refreshToken,
-		UserID: user.ID,
+		UserID:    user.ID,
+		ExpiresAt: time.Now().UTC().Add(7 * 24 * time.Hour),
+		CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		return nil, err
@@ -182,6 +187,47 @@ func (s *AuthService) Login(
 	}
 	return response,nil	
 
+}
+
+func (s *AuthService) Refresh(ctx context.Context, tokenHash string) (*RegisterResponse, error) {
+	stored, err := s.refreshTokenRepo.FindByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return nil, err
+	}
+	if stored.RevokedAt != (time.Time{}) || !stored.ExpiresAt.After(time.Now().UTC()) {
+		return nil, errors.New("refresh token is invalid or expired")
+	}
+
+	user, err := s.userRepo.FindByID(ctx, stored.UserID)
+	if err != nil {
+		return nil, err
+	}
+	role, err := s.roleRepo.FindByID(ctx, user.Role_id)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.refreshTokenRepo.RevokeRefreshToken(ctx, stored.ID); err != nil {
+		return nil, err
+	}
+	accessToken, err := utils.GenerateJWT(user.ID, role.Name, 24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	refreshToken, err := utils.GenerateRefreshToken()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.refreshTokenRepo.AddRefreshToken(ctx, &models.RefreshToken{
+		TokenHash: refreshToken,
+		UserID:    user.ID,
+		ExpiresAt: time.Now().UTC().Add(7 * 24 * time.Hour),
+		CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		return nil, err
+	}
+
+	return &RegisterResponse{User: user, AccessToken: accessToken, RefreshToken: refreshToken}, nil
 }
 
 func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID)(*UserProfileResponse,error){

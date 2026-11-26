@@ -75,7 +75,7 @@ func (c *AuthController) Register(ctx *gin.Context) {
 	ctx.SetCookie(
 		"access_token",
 		response.AccessToken,
-		15*60,
+		24*60*60,
 		"/",
 		"",
 		true,
@@ -87,7 +87,7 @@ func (c *AuthController) Register(ctx *gin.Context) {
 		"refresh_token",
 		response.RefreshToken,
 		7*24*60*60,
-		"/api/auth/refresh",
+		"/",
 		"",
 		true,
 		true,
@@ -134,7 +134,7 @@ func (c *AuthController) Login(ctx *gin.Context) {
 	ctx.SetCookie(
 		"access_token",
 		response.AccessToken,
-		15*60,
+		24*60*60,
 		"/",
 		"",
 		true,
@@ -145,7 +145,7 @@ func (c *AuthController) Login(ctx *gin.Context) {
 		"refresh_token",
 		response.RefreshToken,
 		7*24*60*60,
-		"/api/auth/refresh",
+		"/",
 		"",
 		true,
 		true,
@@ -160,6 +160,25 @@ func (c *AuthController) Login(ctx *gin.Context) {
 			"phone": response.User.Phone,
 		},
 	})
+}
+
+func (c *AuthController) Refresh(ctx *gin.Context) {
+	refreshToken, err := ctx.Cookie("refresh_token")
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Refresh token required"})
+		return
+	}
+
+	response, err := c.authService.Refresh(ctx.Request.Context(), refreshToken)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
+		return
+	}
+
+	ctx.SetSameSite(http.SameSiteNoneMode)
+	ctx.SetCookie("access_token", response.AccessToken, 24*60*60, "/", "", true, true)
+	ctx.SetCookie("refresh_token", response.RefreshToken, 7*24*60*60, "/", "", true, true)
+	ctx.JSON(http.StatusOK, gin.H{"message": "Session refreshed successfully"})
 }
 
 // GetMe retrieves the authenticated user's information.

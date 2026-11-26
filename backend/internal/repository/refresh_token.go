@@ -1,9 +1,12 @@
 package repository
-import(
+
+import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"sator.local/backend/internal/models"
-	"github.com/google/uuid"
 )
 
 
@@ -25,12 +28,18 @@ func (r *RefreshTokenRepo) AddRefreshToken(ctx context.Context, rt *models.Refre
 	return nil
 }
 
-func (r *RefreshTokenRepo) FindIDByRefreshToken(ctx context.Context, rt models.RefreshToken)(uuid.UUID,error){
+func (r *RefreshTokenRepo) FindByTokenHash(ctx context.Context, tokenHash string) (*models.RefreshToken, error) {
 	var refreshToken models.RefreshToken
-	res := r.db.WithContext(ctx).First(&refreshToken,"token_hash=?",rt.TokenHash)
+	res := r.db.WithContext(ctx).First(&refreshToken, "token_hash = ?", tokenHash)
 	if res.Error != nil {
-		return uuid.Nil, res.Error
+		return nil, res.Error
 	}
-	return refreshToken.ID, nil
+	return &refreshToken, nil
+}
+
+func (r *RefreshTokenRepo) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error {
+	return r.db.WithContext(ctx).Model(&models.RefreshToken{}).
+		Where("id = ?", id).
+		Update("revoked_at", time.Now().UTC()).Error
 }
 

@@ -13,6 +13,7 @@ func RegisterAuthRouter(
 		{
 			authRouters.POST("/register",authController.Register)
 			authRouters.POST("/login",authController.Login)
+			authRouters.POST("/refresh", authController.Refresh)
 			authRouters.GET("/me", middleware.Authenticate(), authController.GetMe)
 		}
 }
