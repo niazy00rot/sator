@@ -50,9 +50,7 @@ export default function LoginPage() {
     return errors;
   };
 
-  const handleSubmit = async (
-    event: FormEvent<HTMLFormElement>
-  ) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const form = event.currentTarget;
@@ -129,6 +127,7 @@ export default function LoginPage() {
     const message = errors[field];
 
     if (!message) return null;
+
 
     return (
       <p
