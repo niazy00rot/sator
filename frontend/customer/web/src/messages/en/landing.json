@@ -7,6 +7,17 @@
     "locationPlaceholder": "Enter your address or area",
     "findFood": "Find food",
     "fastDelivery": "Fast delivery",
-    "topRestaurants": "Hand-picked restaurants"
+    "topRestaurants": "Hand-picked restaurants",
+    "categoriesEyebrow": "Explore our menu",
+    "categoriesTitle": "Browse by category",
+    "categoriesDescription": "Pick what you’re craving and explore delicious options from restaurants near you.",
+    "categoryNames": {
+      "pizza": "Pizza",
+      "burgers": "Burgers",
+      "seafood": "Seafood",
+      "bakery": "Bakery",
+      "desserts": "Desserts",
+      "drinks": "Drinks"
+    }
   }
 }

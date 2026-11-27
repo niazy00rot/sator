@@ -7,6 +7,17 @@
     "locationPlaceholder": "أدخل عنوانك أو اسم منطقتك",
     "findFood": "اعثر على الطعام",
     "fastDelivery": "توصيل سريع",
-    "topRestaurants": "مطاعم مختارة بعناية"
+    "topRestaurants": "مطاعم مختارة بعناية",
+    "categoriesEyebrow": "اكتشف قائمتنا",
+    "categoriesTitle": "تصفح حسب التصنيف",
+    "categoriesDescription": "اختر ما تشتهيه واستكشف خيارات لذيذة من مطاعم قريبة منك.",
+    "categoryNames": {
+      "pizza": "بيتزا",
+      "burgers": "برجر",
+      "seafood": "مأكولات بحرية",
+      "bakery": "مخبوزات",
+      "desserts": "حلويات",
+      "drinks": "مشروبات"
+    }
   }
 }
