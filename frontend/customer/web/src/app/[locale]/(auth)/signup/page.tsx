@@ -12,7 +12,6 @@ import {
 } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
-import { apiErrorMessage } from "@/lib/api";
 
 type FormErrors = {
   name?: string;
@@ -102,7 +101,12 @@ export default function SignupPage() {
     const password = String(formData.get("password"));
 
     try {
-      const response = await fetch("/api/auth/register", {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+      if (!apiBaseUrl) {
+        throw new Error("Authentication service is not configured");
+      }
+
+      const response = await fetch(`${apiBaseUrl}/api/auth/register`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -117,7 +121,20 @@ export default function SignupPage() {
       });
 
       if (!response.ok) {
-        throw new Error(await apiErrorMessage(response, "Registration failed"));
+        const payload: unknown = await response.json().catch(() => null);
+        const message =
+          payload &&
+          typeof payload === "object" &&
+          "error" in payload &&
+          typeof payload.error === "string"
+            ? payload.error
+            : payload &&
+                typeof payload === "object" &&
+                "message" in payload &&
+                typeof payload.message === "string"
+              ? payload.message
+              : `Registration failed (HTTP ${response.status})`;
+        throw new Error(message);
       }
 
       setSuccess("Your account has been created successfully!");

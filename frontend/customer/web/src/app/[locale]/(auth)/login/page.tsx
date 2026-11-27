@@ -11,7 +11,6 @@ import {
 } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
-import { apiErrorMessage } from "@/lib/api";
 
 type FormErrors = {
   email?: string;
@@ -73,7 +72,12 @@ export default function LoginPage() {
     const password = String(formData.get("password"));
 
     try {
-      const response = await fetch("/api/auth/login", {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+      if (!apiBaseUrl) {
+        throw new Error("Authentication service is not configured");
+      }
+
+      const response = await fetch(`${apiBaseUrl}/api/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -86,7 +90,20 @@ export default function LoginPage() {
       });
 
       if (!response.ok) {
-        throw new Error(await apiErrorMessage(response, "Login failed"));
+        const payload: unknown = await response.json().catch(() => null);
+        const message =
+          payload &&
+          typeof payload === "object" &&
+          "error" in payload &&
+          typeof payload.error === "string"
+            ? payload.error
+            : payload &&
+                typeof payload === "object" &&
+                "message" in payload &&
+                typeof payload.message === "string"
+              ? payload.message
+              : `Login failed (HTTP ${response.status})`;
+        throw new Error(message);
       }
 
       setSuccess("You have logged in successfully!");

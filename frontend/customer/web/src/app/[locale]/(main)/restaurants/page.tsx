@@ -1,12 +1,24 @@
 import Image from "next/image";
 import { getTranslations } from "next-intl/server";
-import { MdRestaurant } from "react-icons/md";
+import {
+  MdFastfood,
+  MdIcecream,
+  MdLocalPizza,
+  MdOutdoorGrill,
+  MdRestaurant,
+  MdSetMeal,
+} from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
-import {
-  restaurantCategories,
-  type RestaurantCategoryKey,
-} from "@/lib/restaurant-categories";
+
+const restaurantCategories = [
+  { key: "burgers", Icon: MdFastfood },
+  { key: "pizza", Icon: MdLocalPizza },
+  { key: "pasta", Icon: MdRestaurant },
+  { key: "grills", Icon: MdOutdoorGrill },
+  { key: "seafood", Icon: MdSetMeal },
+  { key: "desserts", Icon: MdIcecream },
+] as const;
 
 export const instant = false;
 
@@ -109,17 +121,11 @@ function normalizeCategoryName(name: string): string {
 
 function belongsToCategory(
   restaurant: Restaurant,
-  categoryKey: RestaurantCategoryKey,
+  categoryKey: (typeof restaurantCategories)[number]["key"],
 ): boolean {
-  const category = restaurantCategories.find(({ key }) => key === categoryKey);
-  if (!category) return false;
-
-  const acceptedNames = new Set(
-    [...category.names, category.key].map(normalizeCategoryName),
-  );
   return (
     restaurant.categories?.some(({ name }) =>
-      acceptedNames.has(normalizeCategoryName(name)),
+      normalizeCategoryName(name) === normalizeCategoryName(categoryKey),
     ) ?? false
   );
 }

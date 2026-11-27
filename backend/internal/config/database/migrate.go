@@ -253,62 +253,6 @@ func Seed(db *gorm.DB) error {
 							{"Crispy Chicken Burger", "Fried chicken fillet with coleslaw", 100.00, 18},
 						},
 					},
-					{
-						name:        "Sides",
-						description: "Perfect with any burger",
-						products: []seedProduct{
-							{"French Fries", "Golden crispy fries", 35.00, 8},
-							{"Onion Rings", "Battered and fried onion rings", 40.00, 10},
-						},
-					},
-					{
-						name:        "Drinks",
-						description: "Cold beverages",
-						products: []seedProduct{
-							{"Cola", "330ml can", 20.00, 1},
-							{"Fresh Orange Juice", "Freshly squeezed", 45.00, 5},
-						},
-					},
-				},
-			},
-			{
-				ownerEmail:  "restaurant2@sator.local",
-				name:        "Sator Pizza & Pasta",
-				description: "Wood-fired pizzas and homemade pasta.",
-				phone:       "+15550002002",
-				email:       "pizza@sator.local",
-				city:        "Tanta",
-				area:        "El Bahr",
-				street:      "El Bahr Street",
-				building:    "5",
-				latitude:    30.7918,
-				longitude:   31.0020,
-				categories: []seedCategory{
-					{
-						name:        "Pizza",
-						description: "Baked fresh in a wood-fired oven",
-						products: []seedProduct{
-							{"Margherita Pizza", "Tomato sauce, mozzarella and basil", 120.00, 20},
-							{"Pepperoni Pizza", "Mozzarella and spicy pepperoni", 140.00, 20},
-							{"Veggie Pizza", "Peppers, olives, mushrooms and onions", 130.00, 20},
-						},
-					},
-					{
-						name:        "Pasta",
-						description: "Served with garlic bread",
-						products: []seedProduct{
-							{"Spaghetti Bolognese", "Slow-cooked beef ragu", 110.00, 18},
-							{"Chicken Alfredo", "Creamy parmesan sauce with grilled chicken", 125.00, 18},
-						},
-					},
-					{
-						name:        "Desserts",
-						description: "Sweet endings",
-						products: []seedProduct{
-							{"Tiramisu", "Classic Italian coffee dessert", 65.00, 5},
-							{"Chocolate Lava Cake", "Warm cake with molten center", 70.00, 10},
-						},
-					},
 				},
 			},
 		}

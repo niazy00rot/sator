@@ -13,11 +13,11 @@
     "categoriesDescription": "Pick what you’re craving and explore delicious options from restaurants near you.",
     "categoryNames": {
       "pizza": "Pizza",
+      "pasta": "Pasta",
       "burgers": "Burgers",
+      "grills": "Grills",
       "seafood": "Seafood",
-      "bakery": "Bakery",
-      "desserts": "Desserts",
-      "drinks": "Drinks"
+      "desserts": "Desserts"
     }
   }
 }

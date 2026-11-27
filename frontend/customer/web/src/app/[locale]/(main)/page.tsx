@@ -3,14 +3,27 @@
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import {
+  MdFastfood,
+  MdIcecream,
+  MdLocalPizza,
   MdLocationOn,
+  MdOutdoorGrill,
   MdRestaurant,
   MdSearch,
   MdSchedule,
+  MdSetMeal,
 } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
-import { restaurantCategories } from "@/lib/restaurant-categories";
+
+const restaurantCategories = [
+  { key: "burgers", Icon: MdFastfood },
+  { key: "pizza", Icon: MdLocalPizza },
+  { key: "pasta", Icon: MdRestaurant },
+  { key: "grills", Icon: MdOutdoorGrill },
+  { key: "seafood", Icon: MdSetMeal },
+  { key: "desserts", Icon: MdIcecream },
+] as const;
 
 export default function Home() {
   const locale = useLocale();

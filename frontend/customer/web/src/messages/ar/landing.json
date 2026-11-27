@@ -13,11 +13,11 @@
     "categoriesDescription": "اختر ما تشتهيه واستكشف خيارات لذيذة من مطاعم قريبة منك.",
     "categoryNames": {
       "pizza": "بيتزا",
+      "pasta": "مكرونة",
       "burgers": "برجر",
+      "grills": "مشويات",
       "seafood": "مأكولات بحرية",
-      "bakery": "مخبوزات",
-      "desserts": "حلويات",
-      "drinks": "مشروبات"
+      "desserts": "حلويات"
     }
   }
 }

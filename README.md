@@ -33,7 +33,7 @@ The platform consists of four main applications, each designed for a specific ty
 Sator/
 │
 ├── frontend/
-│   ├── customer/       
+│   ├── customer/
 │   |   ├── mobile/     # Customer Mobile Application
 │   |   └── web/        # Customer Dashboard
 │   ├── delivery/       # Delivery Mobile Application
@@ -119,12 +119,13 @@ A web dashboard for platform administration:
 
 The backend provides a centralized API that connects all four applications.
 
-The customer web app sends authentication requests through its own origin
-(`/api/auth/login`, `/api/auth/register`, and `/api/auth/me`), avoiding browser
-CORS and third-party-cookie restrictions. Set `NEXT_PUBLIC_API_URL` in the
-customer web deployment to the backend base URL, for example
-`https://sator-x41h.onrender.com`. The backend's `CORS_ALLOWED_ORIGINS` setting
-is used by clients that call the backend directly.
+The customer web app sends authentication requests directly to the backend.
+Set `NEXT_PUBLIC_API_URL` in the customer web deployment to the backend base
+URL, for example `https://sator-x41h.onrender.com`, and include the exact
+frontend origin in the backend's `CORS_ALLOWED_ORIGINS` setting. Authentication
+requests include cookies; when frontend and backend are on different sites,
+browser third-party-cookie restrictions may prevent the session cookies from
+being stored or sent.
 
 Main responsibilities include:
 - Authentication and authorization
