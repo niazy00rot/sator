@@ -23,7 +23,7 @@ func GenerateJWT(userID uuid.UUID, role string, expiration time.Duration) (strin
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}
-	secretKey := os.Getenv("jwt_secret")
+	secretKey := os.Getenv("JWT_SECRET")
 	if secretKey == "" {
 		return "", errors.New("jwt_secret environment variable is required")
 	}

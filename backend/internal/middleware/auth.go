@@ -10,7 +10,7 @@ import (
 
 func Authenticate() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		secret := os.Getenv("jwt_secret")
+		secret := os.Getenv("JWT_SECRET")
 		if secret == "" {
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
 				"error": "Authentication is not configured",
