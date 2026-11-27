@@ -11,6 +11,37 @@ import (
 
 const defaultSeedPassword = "SatorTest123!"
 
+type seedProduct struct {
+	name        string
+	description string
+	price       float64
+	prepMinutes int
+}
+
+type seedCategory struct {
+	name        string
+	description string
+	products    []seedProduct
+}
+
+type seedRestaurant struct {
+	ownerEmail  string
+	name        string
+	description string
+	phone       string
+	email       string
+	city        string
+	area        string
+	street      string
+	building    string
+	latitude    float64
+	longitude   float64
+	categories  []seedCategory
+}
+
+func strPtr(s string) *string       { return &s }
+func floatPtr(f float64) *float64   { return &f }
+
 func Seed(db *gorm.DB) error {
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(defaultSeedPassword), bcrypt.DefaultCost)
 	if err != nil {
@@ -24,7 +55,11 @@ func Seed(db *gorm.DB) error {
 			}
 		}
 
+		// Drop children first, parents last.
 		tablesToDrop := []interface{}{
+			&models.Product{},
+			&models.Category{},
+			&models.Restaurant{},
 			&models.RefreshToken{},
 			&models.UserAuthProvider{},
 			&models.RolePermission{},
@@ -38,6 +73,7 @@ func Seed(db *gorm.DB) error {
 			}
 		}
 
+		// Create parents first, children last.
 		if err := tx.AutoMigrate(
 			&models.Role{},
 			&models.Permission{},
@@ -45,6 +81,9 @@ func Seed(db *gorm.DB) error {
 			&models.RolePermission{},
 			&models.RefreshToken{},
 			&models.UserAuthProvider{},
+			&models.Restaurant{},
+			&models.Category{},
+			&models.Product{},
 		); err != nil {
 			return fmt.Errorf("recreate application tables: %w", err)
 		}
@@ -111,18 +150,15 @@ func Seed(db *gorm.DB) error {
 				"roles.manage",
 				"permissions.manage",
 			},
-
 			"CUSTOMER": {
 				"orders.create",
 				"orders.read",
 				"orders.cancel",
 			},
-
 			"RESTAURANT_OWNER": {
 				"restaurants.read",
 				"restaurants.update",
 			},
-
 			"DRIVER": {
 				"deliveries.read",
 				"deliveries.update_status",
@@ -172,12 +208,12 @@ func Seed(db *gorm.DB) error {
 			{"Sator Customer 3", "customer3@sator.local", "+15550001009", "CUSTOMER"},
 		}
 
+		usersByEmail := make(map[string]models.User, len(accounts))
 		for _, account := range accounts {
 			var role models.Role
 			if err := tx.Where("name = ?", account.role).First(&role).Error; err != nil {
 				return fmt.Errorf("find role %q for seed account %q: %w", account.role, account.email, err)
 			}
-
 			user := models.User{
 				Name:         account.name,
 				Email:        account.email,
@@ -191,6 +227,150 @@ func Seed(db *gorm.DB) error {
 			}
 			if err := tx.Create(&user).Error; err != nil {
 				return fmt.Errorf("create seed account %q: %w", account.email, err)
+			}
+			usersByEmail[account.email] = user
+		}
+		restaurants := []seedRestaurant{
+			{
+				ownerEmail:  "restaurant1@sator.local",
+				name:        "Sator Burger House",
+				description: "Fresh grilled burgers, crispy fries and cold drinks.",
+				phone:       "+15550002001",
+				email:       "burger@sator.local",
+				city:        "Tanta",
+				area:        "El Geish",
+				street:      "El Geish Street",
+				building:    "12",
+				latitude:    30.7865,
+				longitude:   31.0004,
+				categories: []seedCategory{
+					{
+						name:        "Burgers",
+						description: "Hand-pressed beef and chicken burgers",
+						products: []seedProduct{
+							{"Classic Beef Burger", "Beef patty, lettuce, tomato and house sauce", 95.00, 15},
+							{"Cheese Burger", "Beef patty with double cheddar", 110.00, 15},
+							{"Crispy Chicken Burger", "Fried chicken fillet with coleslaw", 100.00, 18},
+						},
+					},
+					{
+						name:        "Sides",
+						description: "Perfect with any burger",
+						products: []seedProduct{
+							{"French Fries", "Golden crispy fries", 35.00, 8},
+							{"Onion Rings", "Battered and fried onion rings", 40.00, 10},
+						},
+					},
+					{
+						name:        "Drinks",
+						description: "Cold beverages",
+						products: []seedProduct{
+							{"Cola", "330ml can", 20.00, 1},
+							{"Fresh Orange Juice", "Freshly squeezed", 45.00, 5},
+						},
+					},
+				},
+			},
+			{
+				ownerEmail:  "restaurant2@sator.local",
+				name:        "Sator Pizza & Pasta",
+				description: "Wood-fired pizzas and homemade pasta.",
+				phone:       "+15550002002",
+				email:       "pizza@sator.local",
+				city:        "Tanta",
+				area:        "El Bahr",
+				street:      "El Bahr Street",
+				building:    "5",
+				latitude:    30.7918,
+				longitude:   31.0020,
+				categories: []seedCategory{
+					{
+						name:        "Pizza",
+						description: "Baked fresh in a wood-fired oven",
+						products: []seedProduct{
+							{"Margherita Pizza", "Tomato sauce, mozzarella and basil", 120.00, 20},
+							{"Pepperoni Pizza", "Mozzarella and spicy pepperoni", 140.00, 20},
+							{"Veggie Pizza", "Peppers, olives, mushrooms and onions", 130.00, 20},
+						},
+					},
+					{
+						name:        "Pasta",
+						description: "Served with garlic bread",
+						products: []seedProduct{
+							{"Spaghetti Bolognese", "Slow-cooked beef ragu", 110.00, 18},
+							{"Chicken Alfredo", "Creamy parmesan sauce with grilled chicken", 125.00, 18},
+						},
+					},
+					{
+						name:        "Desserts",
+						description: "Sweet endings",
+						products: []seedProduct{
+							{"Tiramisu", "Classic Italian coffee dessert", 65.00, 5},
+							{"Chocolate Lava Cake", "Warm cake with molten center", 70.00, 10},
+						},
+					},
+				},
+			},
+		}
+
+		for _, sr := range restaurants {
+			owner, ok := usersByEmail[sr.ownerEmail]
+			if !ok {
+				return fmt.Errorf("owner %q not found for restaurant %q", sr.ownerEmail, sr.name)
+			}
+
+			restaurant := models.Restaurant{
+				OwnerID:        owner.ID,
+				Name:           sr.name,
+				Description:    strPtr(sr.description),
+				Phone:          sr.phone,
+				Email:          strPtr(sr.email),
+				Status:         "approved",
+				IsOpen:         true,
+				CommissionRate: 10,
+				City:           sr.city,
+				Area:           sr.area,
+				Street:         sr.street,
+				BuildingNumber: strPtr(sr.building),
+				Latitude:       floatPtr(sr.latitude),
+				Longitude:      floatPtr(sr.longitude),
+				CreatedAt:      time.Now(),
+				UpdatedAt:      time.Now(),
+			}
+			if err := tx.Create(&restaurant).Error; err != nil {
+				return fmt.Errorf("create seed restaurant %q: %w", sr.name, err)
+			}
+
+			for i, sc := range sr.categories {
+				category := models.Category{
+					RestaurantID: restaurant.ID,
+					Name:         sc.name,
+					Description:  strPtr(sc.description),
+					SortOrder:    i + 1,
+					IsActive:     true,
+					CreatedAt:    time.Now(),
+					UpdatedAt:    time.Now(),
+				}
+				if err := tx.Create(&category).Error; err != nil {
+					return fmt.Errorf("create seed category %q for %q: %w", sc.name, sr.name, err)
+				}
+
+				for _, sp := range sc.products {
+					product := models.Product{
+						RestaurantID:           restaurant.ID,
+						CategoryID:             category.ID,
+						Name:                   sp.name,
+						Description:            strPtr(sp.description),
+						Price:                  sp.price,
+						PreparationTimeMinutes: sp.prepMinutes,
+						IsAvailable:            true,
+						CreatedAt:              time.Now(),
+						UpdatedAt:              time.Now(),
+					}
+					if err := tx.Create(&product).Error; err != nil {
+						return fmt.Errorf("create seed product %q for %q: %w", sp.name, sr.name, err)
+					}
+				}
 			}
 		}
 

@@ -2,11 +2,20 @@ package controller
 
 import (
 	"errors"
+	"log"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"net/http"
 	"sator.local/backend/internal/service"
+)
+
+const (
+	accessCookieName   = "access_token"
+	refreshCookieName  = "refresh_token"
+	accessCookieMaxAge = 24 * 60 * 60
+	refreshCookieMaxAge = 7 * 24 * 60 * 60
 )
 
 type AuthController struct {
@@ -17,6 +26,20 @@ func NewAuthController(authService *service.AuthService) *AuthController {
 	return &AuthController{
 		authService: authService,
 	}
+}
+
+func setAuthCookies(ctx *gin.Context, accessToken, refreshToken string) {
+	ctx.SetSameSite(http.SameSiteNoneMode)
+	ctx.SetCookie(accessCookieName, accessToken, accessCookieMaxAge, "/", "", true, true)
+	ctx.SetCookie(refreshCookieName, refreshToken, refreshCookieMaxAge, "/", "", true, true)
+}
+
+// clearAuthCookies must use the same path, SameSite, Secure and HttpOnly
+// settings as setAuthCookies, otherwise the browser keeps the old cookie.
+func clearAuthCookies(ctx *gin.Context) {
+	ctx.SetSameSite(http.SameSiteNoneMode)
+	ctx.SetCookie(accessCookieName, "", -1, "/", "", true, true)
+	ctx.SetCookie(refreshCookieName, "", -1, "/", "", true, true)
 }
 
 type RegisterRequest struct {
@@ -37,61 +60,27 @@ func (c *AuthController) Register(ctx *gin.Context) {
 		return
 	}
 
-	input := service.RegisterRequest{
+	response, err := c.authService.Register(ctx.Request.Context(), service.RegisterRequest{
 		Name:     req.Name,
 		Email:    req.Email,
 		Password: req.Password,
 		Phone:    req.Phone,
-	}
-
-	response, err := c.authService.Register(
-		ctx.Request.Context(),
-		input,
-	)
-
+	})
 	if err != nil {
 		if errors.Is(err, service.ErrEmailAlreadyExists) {
-			ctx.JSON(http.StatusConflict, gin.H{
-				"error": "Email already exists",
-			})
+			ctx.JSON(http.StatusConflict, gin.H{"error": "Email already exists"})
 			return
 		}
-
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			ctx.JSON(http.StatusConflict, gin.H{
-				"error": "Email or phone already exists",
-			})
+			ctx.JSON(http.StatusConflict, gin.H{"error": "Email or phone already exists"})
 			return
 		}
-
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to register user",
-		})
+		log.Printf("auth controller: register failed: %v", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to register user"})
 		return
 	}
 
-	// Access Token Cookie
-	ctx.SetSameSite(http.SameSiteNoneMode)
-	ctx.SetCookie(
-		"access_token",
-		response.AccessToken,
-		24*60*60,
-		"/",
-		"",
-		true,
-		true,
-	)
-
-	// Refresh Token Cookie
-	ctx.SetCookie(
-		"refresh_token",
-		response.RefreshToken,
-		7*24*60*60,
-		"/",
-		"",
-		true,
-		true,
-	)
+	setAuthCookies(ctx, response.AccessToken, response.RefreshToken)
 
 	ctx.JSON(http.StatusCreated, gin.H{
 		"message": "User registered successfully",
@@ -118,38 +107,25 @@ func (c *AuthController) Login(ctx *gin.Context) {
 		})
 		return
 	}
-	input := service.LoginRequest{
+
+	response, err := c.authService.Login(ctx.Request.Context(), service.LoginRequest{
 		Email:    req.Email,
 		Password: req.Password,
-	}
-	response, err := c.authService.Login(ctx.Request.Context(), input)
+	})
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{
-			"error": "Invalid email or password",
-		})
+		switch {
+		case errors.Is(err, service.ErrInvalidCredentials):
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid email or password"})
+		case errors.Is(err, service.ErrAccountDisabled):
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "Your account is disabled"})
+		default:
+			log.Printf("auth controller: login failed: %v", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to log in"})
+		}
 		return
 	}
 
-	ctx.SetSameSite(http.SameSiteNoneMode)
-	ctx.SetCookie(
-		"access_token",
-		response.AccessToken,
-		24*60*60,
-		"/",
-		"",
-		true,
-		true,
-	)
-
-	ctx.SetCookie(
-		"refresh_token",
-		response.RefreshToken,
-		7*24*60*60,
-		"/",
-		"",
-		true,
-		true,
-	)
+	setAuthCookies(ctx, response.AccessToken, response.RefreshToken)
 
 	ctx.JSON(http.StatusOK, gin.H{
 		"message": "Login successful",
@@ -163,7 +139,7 @@ func (c *AuthController) Login(ctx *gin.Context) {
 }
 
 func (c *AuthController) Refresh(ctx *gin.Context) {
-	refreshToken, err := ctx.Cookie("refresh_token")
+	refreshToken, err := ctx.Cookie(refreshCookieName)
 	if err != nil {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Refresh token required"})
 		return
@@ -171,47 +147,74 @@ func (c *AuthController) Refresh(ctx *gin.Context) {
 
 	response, err := c.authService.Refresh(ctx.Request.Context(), refreshToken)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
+		switch {
+		case errors.Is(err, service.ErrInvalidRefreshToken):
+			clearAuthCookies(ctx)
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
+		case errors.Is(err, service.ErrAccountDisabled):
+			clearAuthCookies(ctx)
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "Your account is disabled"})
+		default:
+			log.Printf("auth controller: refresh failed: %v", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to refresh session"})
+		}
 		return
 	}
 
-	ctx.SetSameSite(http.SameSiteNoneMode)
-	ctx.SetCookie("access_token", response.AccessToken, 24*60*60, "/", "", true, true)
-	ctx.SetCookie("refresh_token", response.RefreshToken, 7*24*60*60, "/", "", true, true)
+	setAuthCookies(ctx, response.AccessToken, response.RefreshToken)
 	ctx.JSON(http.StatusOK, gin.H{"message": "Session refreshed successfully"})
+}
+
+// Logout revokes the refresh token and clears both cookies.
+// It does not require a valid access token, since it may already have expired.
+func (c *AuthController) Logout(ctx *gin.Context) {
+	// A missing cookie just means there is nothing to revoke.
+	refreshToken, _ := ctx.Cookie(refreshCookieName)
+
+	err := c.authService.Logout(ctx.Request.Context(), refreshToken)
+
+	// Always clear the cookies, even if revoking failed.
+	clearAuthCookies(ctx)
+
+	if err != nil {
+		log.Printf("auth controller: logout failed: %v", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to log out"})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
 }
 
 // GetMe retrieves the authenticated user's information.
 func (c *AuthController) GetMe(ctx *gin.Context) {
 	userID, exists := ctx.Get("user_id")
 	if !exists {
-		ctx.JSON(http.StatusUnauthorized, gin.H{
-			"error": "User not authenticated",
-		})
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
 		return
 	}
 	userIDString, ok := userID.(string)
 	if !ok {
-		ctx.JSON(http.StatusUnauthorized, gin.H{
-			"error": "Invalid user ID",
-		})
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
 		return
 	}
 	id, err := uuid.Parse(userIDString)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{
-			"error": "Invalid user ID",
-		})
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
 		return
 	}
-	user, err := c.authService.GetMe(ctx.Request.Context(), id)
 
+	user, err := c.authService.GetMe(ctx.Request.Context(), id)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve user",
-		})
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			clearAuthCookies(ctx)
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
+			return
+		}
+		log.Printf("auth controller: get me failed: %v", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve user"})
 		return
 	}
+
 	ctx.JSON(http.StatusOK, gin.H{
 		"message": "User retrieved successfully",
 		"data":    user,

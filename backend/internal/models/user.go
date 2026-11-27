@@ -22,6 +22,7 @@ type User struct {
 	Role         Role       `gorm:"foreignKey:Role_id;references:ID;constraint:OnDelete:SET NULL;" json:"role"`
 	RefreshTokens []RefreshToken 	 `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"refresh_tokens"`
 	AuthProviders []UserAuthProvider `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"auth_providers"`
+	Restaurants []Restaurant `gorm:"foreignKey:OwnerID" json:"restaurants,omitempty"`
 }
 
 type Role struct{
@@ -53,7 +54,7 @@ type RefreshToken struct{
 	User      	User       `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE"`
 	TokenHash   string     `gorm:"type:text;not null" json:"token_hash"`
 	ExpiresAt   time.Time  `gorm:"not null" json:"expires_at"`
-	RevokedAt   time.Time  `json:"revoked_at"`
+	RevokedAt	*time.Time `json:"revoked_at"`
 	CreatedAt   time.Time  `gorm:"not null" json:"created_at"`
 }
 

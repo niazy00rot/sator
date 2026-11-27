@@ -5,19 +5,30 @@ import (
 	"errors"
 	"strings"
 	"time"
+
 	"github.com/google/uuid"
-	"sator.local/backend/internal/models"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"sator.local/backend/internal/models"
 	"sator.local/backend/internal/utils"
 )
 
-var ErrEmailAlreadyExists = errors.New("email already exists")
+const (
+	accessTokenTTL  = 24 * time.Hour
+	refreshTokenTTL = 7 * 24 * time.Hour
+)
 
-type UserRepo interface{
-	Create(ctx context.Context,user *models.User)error
-	FindByEmail(ctx context.Context,email string)(*models.User,error)
-	FindByID(ctx context.Context,id uuid.UUID)(*models.User,error)
+var (
+	ErrEmailAlreadyExists  = errors.New("email already exists")
+	ErrInvalidCredentials  = errors.New("invalid email or password")
+	ErrAccountDisabled     = errors.New("account is disabled")
+	ErrInvalidRefreshToken = errors.New("refresh token is invalid or expired")
+)
+
+type UserRepo interface {
+	Create(ctx context.Context, user *models.User) error
+	FindByEmail(ctx context.Context, email string) (*models.User, error)
+	FindByID(ctx context.Context, id uuid.UUID) (*models.User, error)
 }
 
 type RefreshTokenRepo interface {
@@ -26,40 +37,40 @@ type RefreshTokenRepo interface {
 	RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
 }
 
-type RoleRepo interface{
-	FindIDByName(ctx context.Context, name string)(uuid.UUID,error)
-	FindByID(ctx context.Context, id uuid.UUID)(*models.Role,error)
+type RoleRepo interface {
+	FindIDByName(ctx context.Context, name string) (uuid.UUID, error)
+	FindByID(ctx context.Context, id uuid.UUID) (*models.Role, error)
 }
 
-type AuthService struct{
-	userRepo UserRepo
+type AuthService struct {
+	userRepo         UserRepo
 	refreshTokenRepo RefreshTokenRepo
-	roleRepo RoleRepo
+	roleRepo         RoleRepo
 }
 
-func NewAuthService(userRepo UserRepo, refreshTokenRepo RefreshTokenRepo, roleRepo RoleRepo)*AuthService{
+func NewAuthService(userRepo UserRepo, refreshTokenRepo RefreshTokenRepo, roleRepo RoleRepo) *AuthService {
 	return &AuthService{
-		userRepo:userRepo,
-		refreshTokenRepo:refreshTokenRepo,
-		roleRepo:roleRepo,
+		userRepo:         userRepo,
+		refreshTokenRepo: refreshTokenRepo,
+		roleRepo:         roleRepo,
 	}
 }
 
-type RegisterRequest struct{
-	Name string `json:"name"`
-	Email string `json:"email"`
+type RegisterRequest struct {
+	Name     string `json:"name"`
+	Email    string `json:"email"`
 	Password string `json:"password"`
-	Phone string `json:"phone"`
+	Phone    string `json:"phone"`
 }
 
-type RegisterResponse struct{
-	User *models.User `json:"user"`
-	AccessToken string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
+type RegisterResponse struct {
+	User         *models.User `json:"user"`
+	AccessToken  string       `json:"access_token"`
+	RefreshToken string       `json:"refresh_token"`
 }
 
-type LoginRequest struct{
-	Email string `json:"email"`
+type LoginRequest struct {
+	Email    string `json:"email"`
 	Password string `json:"password"`
 }
 
@@ -74,134 +85,99 @@ type UserProfileResponse struct {
 func (s *AuthService) Register(
 	ctx context.Context,
 	input RegisterRequest,
-) (*RegisterResponse, error){
+) (*RegisterResponse, error) {
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+
 	// Check if the email already exists
-	existingUser, err := s.userRepo.FindByEmail(ctx, strings.ToLower(input.Email))
+	existingUser, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
 	if existingUser != nil {
 		return nil, ErrEmailAlreadyExists
 	}
-	// Hash the password
+
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
-	roleid, err := s.roleRepo.FindIDByName(ctx, "CUSTOMER")
+	roleID, err := s.roleRepo.FindIDByName(ctx, "CUSTOMER")
 	if err != nil {
 		return nil, err
 	}
-	name := strings.TrimSpace(input.Name)
-	phone := strings.TrimSpace(input.Phone)
+
 	user := &models.User{
-		Name: name,
-		Email: strings.ToLower(input.Email),
+		Name:         strings.TrimSpace(input.Name),
+		Email:        email,
 		PasswordHash: string(hashedPassword),
-		Phone: phone,
-		Role_id: roleid,
+		Phone:        strings.TrimSpace(input.Phone),
+		Role_id:      roleID,
 	}
-
-	err = s.userRepo.Create(ctx, user)
-	if err != nil {
+	if err := s.userRepo.Create(ctx, user); err != nil {
 		return nil, err
 	}
 
-	refreshToken, err := utils.GenerateRefreshToken()
-	if err != nil {
-		return nil, err
-	}
-	rt := &models.RefreshToken{
-		TokenHash: refreshToken,
-		UserID:    user.ID,
-		ExpiresAt: time.Now().UTC().Add(7 * 24 * time.Hour),
-		CreatedAt: time.Now().UTC(),
-	}
-	err = s.refreshTokenRepo.AddRefreshToken(ctx, rt)
-	if err != nil {
-		return nil, err
-	}
-
-	// geretate access token
-	accessToken, err := utils.GenerateJWT(user.ID, "CUSTOMER", 24*time.Hour)
-	if err != nil {
-		return nil, err
-	}
-
-	// declere a struct to hold the user and the tokens
-	response := &RegisterResponse{
-		User: user,
-		AccessToken: accessToken,
-		RefreshToken: refreshToken,
-	}
-	return response, nil
+	return s.issueSession(ctx, user, "CUSTOMER")
 }
 
 func (s *AuthService) Login(
 	ctx context.Context,
 	input LoginRequest,
-) (*RegisterResponse,error){
-	email := strings.ToLower(input.Email)
-	user, err := s.userRepo.FindByEmail(ctx,email)
+) (*RegisterResponse, error) {
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+
+	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
-		return nil, err
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrInvalidCredentials
+		}
+		return nil, err // real failure (e.g. database down)
 	}
-	if user == nil {
-		return nil, errors.New("invalid email or password")
-	}
+
 	if err := bcrypt.CompareHashAndPassword(
 		[]byte(user.PasswordHash),
 		[]byte(input.Password),
-	);
-	err != nil {
-		return nil, errors.New("invalid email or password")
+	); err != nil {
+		return nil, ErrInvalidCredentials
 	}
-	// git role name by role id
+
+	// Checked after the password so we don't reveal account status to strangers.
+	if !user.IsActive {
+		return nil, ErrAccountDisabled
+	}
+
 	role, err := s.roleRepo.FindByID(ctx, user.Role_id)
 	if err != nil {
 		return nil, err
 	}
-	accessToken, err := utils.GenerateJWT(user.ID, role.Name, 24*time.Hour)
-	if err != nil {
-		return nil, err
-	}
 
-	refreshToken, err := utils.GenerateRefreshToken()
-	if err != nil {
-		return nil, err
-	}
-
-	err = s.refreshTokenRepo.AddRefreshToken(ctx, &models.RefreshToken{
-		TokenHash: refreshToken,
-		UserID:    user.ID,
-		ExpiresAt: time.Now().UTC().Add(7 * 24 * time.Hour),
-		CreatedAt: time.Now().UTC(),
-	})
-	if err != nil {
-		return nil, err
-	}
-	response := &RegisterResponse{
-		User: user,
-		AccessToken: accessToken,
-		RefreshToken: refreshToken,
-	}
-	return response,nil	
-
+	return s.issueSession(ctx, user, role.Name)
 }
 
-func (s *AuthService) Refresh(ctx context.Context, tokenHash string) (*RegisterResponse, error) {
-	stored, err := s.refreshTokenRepo.FindByTokenHash(ctx, tokenHash)
+// Refresh rotates the refresh token: the old one is revoked and a new pair is issued.
+func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*RegisterResponse, error) {
+	stored, err := s.refreshTokenRepo.FindByTokenHash(ctx, utils.HashRefreshToken(refreshToken))
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrInvalidRefreshToken
+		}
 		return nil, err
 	}
-	if stored.RevokedAt != (time.Time{}) || !stored.ExpiresAt.After(time.Now().UTC()) {
-		return nil, errors.New("refresh token is invalid or expired")
+	if stored.RevokedAt != nil || !stored.ExpiresAt.After(time.Now().UTC()) {
+		return nil, ErrInvalidRefreshToken
 	}
 
 	user, err := s.userRepo.FindByID(ctx, stored.UserID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrInvalidRefreshToken
+		}
 		return nil, err
 	}
+	if !user.IsActive {
+		return nil, ErrAccountDisabled
+	}
+
 	role, err := s.roleRepo.FindByID(ctx, user.Role_id)
 	if err != nil {
 		return nil, err
@@ -210,41 +186,78 @@ func (s *AuthService) Refresh(ctx context.Context, tokenHash string) (*RegisterR
 	if err := s.refreshTokenRepo.RevokeRefreshToken(ctx, stored.ID); err != nil {
 		return nil, err
 	}
-	accessToken, err := utils.GenerateJWT(user.ID, role.Name, 24*time.Hour)
-	if err != nil {
-		return nil, err
-	}
-	refreshToken, err := utils.GenerateRefreshToken()
-	if err != nil {
-		return nil, err
-	}
-	if err := s.refreshTokenRepo.AddRefreshToken(ctx, &models.RefreshToken{
-		TokenHash: refreshToken,
-		UserID:    user.ID,
-		ExpiresAt: time.Now().UTC().Add(7 * 24 * time.Hour),
-		CreatedAt: time.Now().UTC(),
-	}); err != nil {
-		return nil, err
-	}
 
-	return &RegisterResponse{User: user, AccessToken: accessToken, RefreshToken: refreshToken}, nil
+	return s.issueSession(ctx, user, role.Name)
 }
 
-func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID)(*UserProfileResponse,error){
-	res,err := s.userRepo.FindByID(ctx,userID)
+// Logout revokes the given refresh token. It is idempotent: an empty, unknown
+// or already revoked token is not an error.
+func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
+	if refreshToken == "" {
+		return nil
+	}
+
+	stored, err := s.refreshTokenRepo.FindByTokenHash(ctx, utils.HashRefreshToken(refreshToken))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	if stored.RevokedAt != nil {
+		return nil
+	}
+	return s.refreshTokenRepo.RevokeRefreshToken(ctx, stored.ID)
+}
+
+func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID) (*UserProfileResponse, error) {
+	res, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	role, err := s.roleRepo.FindByID(ctx,res.Role_id)
+	role, err := s.roleRepo.FindByID(ctx, res.Role_id)
 	if err != nil {
 		return nil, err
 	}
-	user := &UserProfileResponse{
+	return &UserProfileResponse{
 		ID:    res.ID,
 		Name:  res.Name,
 		Email: res.Email,
 		Phone: res.Phone,
 		Role:  role.Name,
+	}, nil
+}
+
+// issueSession creates an access token and a refresh token, and stores only
+// the hash of the refresh token.
+func (s *AuthService) issueSession(
+	ctx context.Context,
+	user *models.User,
+	roleName string,
+) (*RegisterResponse, error) {
+	accessToken, err := utils.GenerateJWT(user.ID, roleName, accessTokenTTL)
+	if err != nil {
+		return nil, err
 	}
-	return user,nil
+
+	refreshToken, err := utils.GenerateRefreshToken()
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	if err := s.refreshTokenRepo.AddRefreshToken(ctx, &models.RefreshToken{
+		TokenHash: utils.HashRefreshToken(refreshToken),
+		UserID:    user.ID,
+		ExpiresAt: now.Add(refreshTokenTTL),
+		CreatedAt: now,
+	}); err != nil {
+		return nil, err
+	}
+
+	return &RegisterResponse{
+		User:         user,
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+	}, nil
 }
