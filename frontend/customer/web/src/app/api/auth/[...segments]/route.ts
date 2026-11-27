@@ -7,6 +7,7 @@ const allowedEndpoints: Record<string, string> = {
   login: "POST",
   register: "POST",
   me: "GET",
+  refresh: "POST",
 };
 
 async function proxyAuthRequest(
@@ -42,15 +43,16 @@ async function proxyAuthRequest(
     headers.set("content-type", contentType);
   }
 
-  if (endpoint === "me") {
+  const cookieName = endpoint === "refresh" ? "refresh_token" : "access_token";
+  if (endpoint === "me" || endpoint === "refresh") {
     const cookie = request.headers.get("cookie");
     if (cookie) {
-      const accessTokenCookie = cookie
+      const authCookie = cookie
         .split(";")
         .map((value) => value.trim())
-        .find((value) => value.startsWith("access_token="));
-      if (accessTokenCookie) {
-        headers.set("cookie", accessTokenCookie);
+        .find((value) => value.startsWith(`${cookieName}=`));
+      if (authCookie) {
+        headers.set("cookie", authCookie);
       }
     }
   }
@@ -79,7 +81,13 @@ async function proxyAuthRequest(
     responseHeaders.set("content-type", responseContentType);
   }
 
-  for (const cookie of upstream.headers.getSetCookie()) {
+  const headerWithCookies = upstream.headers as Headers & {
+    getSetCookie?: () => string[];
+  };
+  const upstreamCookies = headerWithCookies.getSetCookie?.() ??
+    (upstream.headers.get("set-cookie") ? [upstream.headers.get("set-cookie")!] : []);
+
+  for (const cookie of upstreamCookies) {
     responseHeaders.append("set-cookie", cookie);
   }
 
