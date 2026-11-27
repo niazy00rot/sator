@@ -89,7 +89,9 @@ func (r *RestaurantRepo) List(ctx context.Context, f RestaurantFilter) ([]models
 	}
 
 	var restaurants []models.Restaurant
-	err := q.Order("created_at DESC").
+	err := q.Preload("Categories", func(db *gorm.DB) *gorm.DB {
+		return db.Where("is_active = ?", true).Order("sort_order ASC, name ASC")
+	}).Order("created_at DESC").
 		Limit(f.PageSize).
 		Offset((f.Page - 1) * f.PageSize).
 		Find(&restaurants).Error

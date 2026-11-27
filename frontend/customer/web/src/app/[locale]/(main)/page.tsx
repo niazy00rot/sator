@@ -3,19 +3,14 @@
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import {
-  MdBakeryDining,
-  MdFastfood,
-  MdIcecream,
   MdLocationOn,
-  MdLocalCafe,
-  MdLocalPizza,
   MdRestaurant,
   MdSearch,
-  MdSetMeal,
   MdSchedule,
 } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import { restaurantCategories } from "@/lib/restaurant-categories";
 
 export default function Home() {
   const locale = useLocale();
@@ -96,17 +91,10 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
-            {[
-              { key: "pizza", Icon: MdLocalPizza },
-              { key: "burgers", Icon: MdFastfood },
-              { key: "seafood", Icon: MdSetMeal },
-              { key: "bakery", Icon: MdBakeryDining },
-              { key: "desserts", Icon: MdIcecream },
-              { key: "drinks", Icon: MdLocalCafe },
-            ].map(({ key, Icon }) => (
+            {restaurantCategories.map(({ key, Icon }) => (
               <Link
                 key={key}
-                href="/restaurants"
+                href={`/restaurants?category=${key}`}
                 className="group flex min-h-36 flex-col items-center justify-center gap-3 rounded-3xl border border-[var(--foreground)]/6 bg-[var(--background)] px-4 py-6 text-center shadow-[0_8px_24px_rgba(36,32,28,.04)] transition hover:-translate-y-1 hover:border-[var(--primary-color)]/25 hover:shadow-[0_16px_32px_rgba(36,32,28,.09)]"
               >
                 <span className="grid size-14 place-items-center rounded-2xl bg-[var(--primary-color)]/10 text-[var(--primary-color)] transition group-hover:bg-[var(--primary-color)] group-hover:text-white">

@@ -1,0 +1,13 @@
+{
+  "eyebrow": "Find your next favorite",
+  "title": "Restaurants",
+  "description": "Choose a category and discover restaurants available near you.",
+  "allCategories": "All categories",
+  "allRestaurants": "All restaurants",
+  "restaurantCount": "{count, plural, =0 {No restaurants} one {# restaurant} other {# restaurants}}",
+  "open": "Open now",
+  "closed": "Closed now",
+  "noDescription": "No description is available for this restaurant.",
+  "noRestaurants": "No restaurants are currently available in this category.",
+  "loadError": "Restaurants could not be loaded right now. Please try again later."
+}
