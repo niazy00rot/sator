@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { MdClose, MdMenu } from "react-icons/md";
+import { CgProfile } from "react-icons/cg";
+
 
 import { Link, usePathname } from "@/i18n/navigation";
 import LanguageSwitcher from "@/components/shared/LanguageSwitcher";
@@ -11,8 +13,31 @@ import ThemeToggle from "@/components/shared/ThemeToggle";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const pathname = usePathname();
   const t = useTranslations("nav");
+
+  useEffect(() => {
+    const checkAuthentication = async () => {
+      try {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`, {
+          credentials: "include",
+        });
+
+        if (response.ok) {
+          setIsAuthenticated(true);
+        } else if (response.status === 401) {
+          setIsAuthenticated(false);
+        } else {
+          throw new Error(`Authentication check failed (HTTP ${response.status})`);
+        }
+      } catch (error) {
+        console.error("Failed to check authentication status:", error);
+      }
+    };
+
+    void checkAuthentication();
+  }, []);
 
   const navItems = [
     { href: "/", label: t("home") },
@@ -23,12 +48,7 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-black/5 bg-[var(--background)]/90 backdrop-blur-xl dark:border-white/8">
       <div className="mx-auto flex h-[72px] max-w-[1180px] items-center gap-6 px-5 sm:px-8">
-        <Link
-          href="/"
-          className="flex shrink-0 items-center gap-2.5"
-          aria-label="Sator home"
-          onClick={() => setMenuOpen(false)}
-        >
+        <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Sator home" onClick={() => setMenuOpen(false)} >
           <Image src="/logo.png" alt="Sator logo" width={130} height={40} priority />
         </Link>
 
@@ -55,19 +75,32 @@ export default function Navbar() {
           <LanguageSwitcher />
           <ThemeToggle />
 
-          <Link
-            href="/login"
-            className="hidden h-10 items-center rounded-full border border-[var(--foreground)]/10 px-3.5 text-[13px] font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] lg:flex sm:px-5 cursor-pointer"
-          >
-            {t("login")}
-          </Link>
+          {isAuthenticated === true ? (
+            <Link
+              href="/profile"
+              aria-label={t("profile")}
+              title={t("profile")}
+              className="hidden size-10 items-center justify-center rounded-full text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] lg:flex"
+            >
+              <CgProfile size={26} aria-hidden="true" />
+            </Link>
+          ) : isAuthenticated === false ? (
+            <>
+              <Link
+                href="/login"
+                className="hidden h-10 items-center rounded-full border border-[var(--foreground)]/10 px-3.5 text-[13px] font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] lg:flex sm:px-5 cursor-pointer"
+              >
+                {t("login")}
+              </Link>
 
-          <Link
-            href="/signup"
-            className="hidden h-10 items-center rounded-full bg-[var(--foreground)] px-3.5 text-[13px] font-bold text-[var(--background)] transition-transform hover:-translate-y-0.5 lg:flex sm:px-5 cursor-pointer"
-          >
-            {t("signup")}
-          </Link>
+              <Link
+                href="/signup"
+                className="hidden h-10 items-center rounded-full bg-[var(--foreground)] px-3.5 text-[13px] font-bold text-[var(--background)] transition-transform hover:-translate-y-0.5 lg:flex sm:px-5 cursor-pointer"
+              >
+                {t("signup")}
+              </Link>
+            </>
+          ) : null}
 
           <button
             type="button"
@@ -123,20 +156,33 @@ export default function Navbar() {
                 {item.label}
               </Link>
             ))}
-            <Link
-              href="/login"
-              onClick={() => setMenuOpen(false)}
-              className="mt-2 rounded-xl border border-[var(--foreground)]/10 px-4 py-3 text-center text-sm font-bold text-[var(--foreground)]"
-            >
-              {t("login")}
-            </Link>
-            <Link
-              href="/signup"
-              onClick={() => setMenuOpen(false)}
-              className="mt-2 rounded-xl bg-[var(--foreground)] px-4 py-3 text-center text-sm font-bold text-[var(--background)]"
-            >
-              {t("signup")}
-            </Link>
+            {isAuthenticated === true ? (
+              <Link
+                href="/profile"
+                onClick={() => setMenuOpen(false)}
+                className="mt-2 flex items-center justify-center gap-2 rounded-xl border border-[var(--foreground)]/10 px-4 py-3 text-sm font-bold text-[var(--foreground)]"
+              >
+                <CgProfile size={20} aria-hidden="true" />
+                {t("profile")}
+              </Link>
+            ) : isAuthenticated === false ? (
+              <>
+                <Link
+                  href="/login"
+                  onClick={() => setMenuOpen(false)}
+                  className="mt-2 rounded-xl border border-[var(--foreground)]/10 px-4 py-3 text-center text-sm font-bold text-[var(--foreground)]"
+                >
+                  {t("login")}
+                </Link>
+                <Link
+                  href="/signup"
+                  onClick={() => setMenuOpen(false)}
+                  className="mt-2 rounded-xl bg-[var(--foreground)] px-4 py-3 text-center text-sm font-bold text-[var(--background)]"
+                >
+                  {t("signup")}
+                </Link>
+              </>
+            ) : null}
           </div>
       </nav>
 

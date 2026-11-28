@@ -348,6 +348,7 @@ export default function SignupPage() {
                 <input
                   type="checkbox"
                   name="terms"
+                  id="terms"
                   aria-invalid={Boolean(errors.terms)}
                   aria-describedby={
                     errors.terms ? "terms-error" : undefined
@@ -355,7 +356,7 @@ export default function SignupPage() {
                   className="mt-1 size-4 accent-[var(--primary-color)]"
                 />
 
-                <span>
+                <label htmlFor="terms" className="flex-1">
                   {t("agree")}{" "}
                   <Link
                     href="/terms"
@@ -371,7 +372,7 @@ export default function SignupPage() {
                     {t("privacy")}
                   </Link>
                   .
-                </span>
+                </label>
               </div>
 
               {renderFieldError("terms", "terms-error")}
