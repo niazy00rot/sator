@@ -111,7 +111,7 @@ func (s *AuthService) Register(
 		Email:        email,
 		PasswordHash: string(hashedPassword),
 		Phone:        strings.TrimSpace(input.Phone),
-		Role_id:      roleID,
+		RoleID:       roleID,
 	}
 	if err := s.userRepo.Create(ctx, user); err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func (s *AuthService) Login(
 		return nil, ErrAccountDisabled
 	}
 
-	role, err := s.roleRepo.FindByID(ctx, user.Role_id)
+	role, err := s.roleRepo.FindByID(ctx, user.RoleID)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*Regist
 		return nil, ErrAccountDisabled
 	}
 
-	role, err := s.roleRepo.FindByID(ctx, user.Role_id)
+	role, err := s.roleRepo.FindByID(ctx, user.RoleID)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +215,7 @@ func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID) (*UserProfile
 	if err != nil {
 		return nil, err
 	}
-	role, err := s.roleRepo.FindByID(ctx, res.Role_id)
+	role, err := s.roleRepo.FindByID(ctx, res.RoleID)
 	if err != nil {
 		return nil, err
 	}

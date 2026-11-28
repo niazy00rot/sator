@@ -48,29 +48,38 @@ Sator/
 │   │   ├── config/
 │   │   │   └── database/
 │   │   │       ├── database.go
-│   │   │       └── migrate.go
+│   │   │       └── migrate.go       # Database schema setup and seed data
 │   │   ├── controller/ # HTTP request handlers
-│   │   │   └── auth.go
+│   │   │   ├── auth.go
+│   │   │   ├── menu.go
+│   │   │   └── restaurant.go
 │   │   ├── middleware/
 │   │   │   ├── auth.go
-│   │   │   └── authorization.go
+│   │   │   ├── authorization.go
+│   │   │   ├── auth_test.go
+│   │   │   ├── cors.go
+│   │   │   └── cors_test.go
 │   │   ├── models/
+│   │   │   ├── category.go
+│   │   │   ├── product.go
+│   │   │   ├── restaurant.go
 │   │   │   └── user.go
 │   │   ├── repository/ # Database access
 │   │   │   ├── authorization.go
+│   │   │   ├── menu.go
 │   │   │   ├── refresh_token.go
+│   │   │   ├── restaurant.go
 │   │   │   ├── roles.go
 │   │   │   └── user.go
 │   │   ├── route/
-│   │   │   └── auth.go
+│   │   │   ├── auth.go
+│   │   │   ├── menu.go
+│   │   │   └── restaurant.go
 │   │   ├── service/    # Application/business logic
 │   │   │   ├── auth.go
-│   │   │   └── authorization.go
-│   │   ├── shared/
-│   │   │   ├── errors/
-│   │   │   ├── pagination/
-│   │   │   ├── response/
-│   │   │   └── validator/
+│   │   │   ├── authorization.go
+│   │   │   ├── menu.go
+│   │   │   └── restaurant.go
 │   │   └── utils/
 │   │       ├── jwt.go
 │   │       └── refresh_token.go
@@ -133,6 +142,23 @@ Main responsibilities include:
 - Order processing
 - Delivery management
 - Database operations
+
+### Database setup and seed data
+
+The database package's `internal/config/database/migrate.go` defines `Seed`,
+which drops and recreates the application tables before inserting seed data.
+It is **destructive** and will delete existing data. To run it, configure the
+database connection in `backend/.env` (using `DATABASE_URL` or the supported
+`DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` settings), then run the
+seed command from the `backend` directory:
+
+```powershell
+cd backend
+go run .\seed.go
+```
+
+There is currently no standalone, non-destructive migration command. Do not
+run the seed command against a database whose existing data you need to keep.
 
 ## Development Status
 

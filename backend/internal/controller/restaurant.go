@@ -1,406 +1,229 @@
 package controller
 
 import (
-	"errors"
-	"log"
 	"net/http"
-	"strconv"
-	"strings"
-	"time"
+
+	"sator.local/backend/internal/dto"
+	"sator.local/backend/internal/service"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-	"sator.local/backend/internal/models"
-	"sator.local/backend/internal/repository"
-	"sator.local/backend/internal/service"
 )
 
 type RestaurantController struct {
-	restaurantService *service.RestaurantService
+	actorResolver
+	svc *service.RestaurantService
 }
 
-func NewRestaurantController(restaurantService *service.RestaurantService) *RestaurantController {
-	return &RestaurantController{
-		restaurantService: restaurantService,
+func NewRestaurantController(svc *service.RestaurantService, authz PermissionChecker) *RestaurantController {
+	return &RestaurantController{actorResolver: actorResolver{authz: authz}, svc: svc}
+}
+
+func (h *RestaurantController) List(c *gin.Context) {
+	var q dto.RestaurantListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		bindError(c, err)
+		return
 	}
-}
-
-// ---------- Response DTOs (keep owner details and internals out of responses) ----------
-
-type ProductResponse struct {
-	ID                     uuid.UUID `json:"id"`
-	Name                   string    `json:"name"`
-	Description            *string   `json:"description"`
-	Price                  float64   `json:"price"`
-	ImageURL               *string   `json:"image_url"`
-	PreparationTimeMinutes int       `json:"preparation_time_minutes"`
-	IsAvailable            bool      `json:"is_available"`
-}
-
-type CategoryResponse struct {
-	ID          uuid.UUID         `json:"id"`
-	Name        string            `json:"name"`
-	Description *string           `json:"description"`
-	ImageURL    *string           `json:"image_url"`
-	SortOrder   int               `json:"sort_order"`
-	Products    []ProductResponse `json:"products"`
-}
-
-type RestaurantResponse struct {
-	ID             uuid.UUID          `json:"id"`
-	Name           string             `json:"name"`
-	Description    *string            `json:"description"`
-	LogoURL        *string            `json:"logo_url"`
-	CoverImageURL  *string            `json:"cover_image_url"`
-	Phone          string             `json:"phone"`
-	Email          *string            `json:"email"`
-	Status         string             `json:"status"`
-	IsOpen         bool               `json:"is_open"`
-	City           string             `json:"city"`
-	Area           string             `json:"area"`
-	Street         string             `json:"street"`
-	BuildingNumber *string            `json:"building_number"`
-	Latitude       *float64           `json:"latitude"`
-	Longitude      *float64           `json:"longitude"`
-	Categories     []CategoryResponse `json:"categories,omitempty"`
-	CreatedAt      time.Time          `json:"created_at"`
-}
-
-func toRestaurantResponse(r *models.Restaurant) RestaurantResponse {
-	resp := RestaurantResponse{
-		ID:             r.ID,
-		Name:           r.Name,
-		Description:    r.Description,
-		LogoURL:        r.LogoURL,
-		CoverImageURL:  r.CoverImageURL,
-		Phone:          r.Phone,
-		Email:          r.Email,
-		Status:         r.Status,
-		IsOpen:         r.IsOpen,
-		City:           r.City,
-		Area:           r.Area,
-		Street:         r.Street,
-		BuildingNumber: r.BuildingNumber,
-		Latitude:       r.Latitude,
-		Longitude:      r.Longitude,
-		CreatedAt:      r.CreatedAt,
-	}
-	for _, c := range r.Categories {
-		cat := CategoryResponse{
-			ID:          c.ID,
-			Name:        c.Name,
-			Description: c.Description,
-			ImageURL:    c.ImageURL,
-			SortOrder:   c.SortOrder,
-			Products:    make([]ProductResponse, 0, len(c.Products)),
-		}
-		for _, p := range c.Products {
-			cat.Products = append(cat.Products, ProductResponse{
-				ID:                     p.ID,
-				Name:                   p.Name,
-				Description:            p.Description,
-				Price:                  p.Price,
-				ImageURL:               p.ImageURL,
-				PreparationTimeMinutes: p.PreparationTimeMinutes,
-				IsAvailable:            p.IsAvailable,
-			})
-		}
-		resp.Categories = append(resp.Categories, cat)
-	}
-	return resp
-}
-
-func toRestaurantResponses(list []models.Restaurant) []RestaurantResponse {
-	out := make([]RestaurantResponse, 0, len(list))
-	for i := range list {
-		out = append(out, toRestaurantResponse(&list[i]))
-	}
-	return out
-}
-
-// ---------- Requests ----------
-
-type CreateRestaurantRequest struct {
-	OwnerID        *uuid.UUID `json:"owner_id"` // admins only; owners always create for themselves
-	Name           string     `json:"name" binding:"required,max=150"`
-	Description    *string    `json:"description"`
-	LogoURL        *string    `json:"logo_url"`
-	CoverImageURL  *string    `json:"cover_image_url"`
-	Phone          string     `json:"phone" binding:"required,max=20"`
-	Email          *string    `json:"email" binding:"omitempty,email"`
-	City           string     `json:"city" binding:"required,max=100"`
-	Area           string     `json:"area" binding:"required,max=100"`
-	Street         string     `json:"street" binding:"required,max=255"`
-	BuildingNumber *string    `json:"building_number" binding:"omitempty,max=30"`
-	Latitude       *float64   `json:"latitude" binding:"omitempty,gte=-90,lte=90"`
-	Longitude      *float64   `json:"longitude" binding:"omitempty,gte=-180,lte=180"`
-}
-
-type UpdateRestaurantRequest struct {
-	Name           *string  `json:"name" binding:"omitempty,min=1,max=150"`
-	Description    *string  `json:"description"`
-	LogoURL        *string  `json:"logo_url"`
-	CoverImageURL  *string  `json:"cover_image_url"`
-	Phone          *string  `json:"phone" binding:"omitempty,min=1,max=20"`
-	Email          *string  `json:"email" binding:"omitempty,email"`
-	IsOpen         *bool    `json:"is_open"`
-	City           *string  `json:"city" binding:"omitempty,min=1,max=100"`
-	Area           *string  `json:"area" binding:"omitempty,min=1,max=100"`
-	Street         *string  `json:"street" binding:"omitempty,min=1,max=255"`
-	BuildingNumber *string  `json:"building_number" binding:"omitempty,max=30"`
-	Latitude       *float64 `json:"latitude" binding:"omitempty,gte=-90,lte=90"`
-	Longitude      *float64 `json:"longitude" binding:"omitempty,gte=-180,lte=180"`
-
-	// Admin only.
-	Status         *string  `json:"status"`
-	CommissionRate *float64 `json:"commission_rate" binding:"omitempty,gte=0,lte=100"`
-}
-
-// ---------- Handlers ----------
-
-// Create creates a restaurant. Owners create for themselves; admins may pass owner_id.
-func (c *RestaurantController) Create(ctx *gin.Context) {
-	actorID, ok := authenticatedUserID(ctx)
+	q.Normalize()
+	actor, ok := h.optional(c)
 	if !ok {
 		return
 	}
-
-	var req CreateRestaurantRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error":   "Invalid restaurant data",
-			"details": err.Error(),
-		})
-		return
-	}
-
-	restaurant, err := c.restaurantService.Create(ctx.Request.Context(), actorID, service.CreateRestaurantInput{
-		OwnerID:        req.OwnerID,
-		Name:           req.Name,
-		Description:    req.Description,
-		LogoURL:        req.LogoURL,
-		CoverImageURL:  req.CoverImageURL,
-		Phone:          req.Phone,
-		Email:          req.Email,
-		City:           req.City,
-		Area:           req.Area,
-		Street:         req.Street,
-		BuildingNumber: req.BuildingNumber,
-		Latitude:       req.Latitude,
-		Longitude:      req.Longitude,
-	})
+	items, total, err := h.svc.List(c.Request.Context(), q, actor)
 	if err != nil {
-		c.handleError(ctx, err, "Failed to create restaurant")
+		respondError(c, err)
 		return
 	}
-
-	ctx.JSON(http.StatusCreated, gin.H{
-		"message": "Restaurant created successfully",
-		"data":    toRestaurantResponse(restaurant),
+	c.JSON(http.StatusOK, dto.PageResponse[dto.RestaurantResponse]{
+		Items: dto.NewRestaurantResponses(items, actor != nil && actor.IsAdmin),
+		Page:  q.Page, PageSize: q.PageSize, Total: total,
 	})
 }
 
-// List returns approved restaurants with filters and pagination.
-// Query params: city, area, search, is_open, page (default 1), page_size (default 20, max 100).
-func (c *RestaurantController) List(ctx *gin.Context) {
-	page, pageSize := parsePagination(ctx)
-
-	filter := repository.RestaurantFilter{
-		City:     strings.TrimSpace(ctx.Query("city")),
-		Area:     strings.TrimSpace(ctx.Query("area")),
-		Search:   strings.TrimSpace(ctx.Query("search")),
-		Page:     page,
-		PageSize: pageSize,
-	}
-	if raw := ctx.Query("is_open"); raw != "" {
-		isOpen, err := strconv.ParseBool(raw)
-		if err != nil {
-			ctx.JSON(http.StatusBadRequest, gin.H{"error": "is_open must be true or false"})
-			return
-		}
-		filter.IsOpen = &isOpen
-	}
-
-	restaurants, total, err := c.restaurantService.List(ctx.Request.Context(), filter)
-	if err != nil {
-		c.handleError(ctx, err, "Failed to retrieve restaurants")
+func (h *RestaurantController) ListMine(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
 		return
 	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Restaurants retrieved successfully",
-		"data":    toRestaurantResponses(restaurants),
-		"pagination": gin.H{
-			"page":      page,
-			"page_size": pageSize,
-			"total":     total,
-		},
+	var p dto.Pagination
+	if err := c.ShouldBindQuery(&p); err != nil {
+		bindError(c, err)
+		return
+	}
+	p.Normalize()
+	items, total, err := h.svc.ListMine(c.Request.Context(), actor, p)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.PageResponse[dto.RestaurantResponse]{
+		Items: dto.NewRestaurantResponses(items, true),
+		Page:  p.Page, PageSize: p.PageSize, Total: total,
 	})
 }
 
-// Get returns one approved restaurant with its menu.
-func (c *RestaurantController) Get(ctx *gin.Context) {
-	id, ok := parseUUIDParam(ctx, "id")
+func (h *RestaurantController) Get(c *gin.Context) {
+	id, ok := uuidParam(c, "id")
 	if !ok {
 		return
 	}
-
-	restaurant, err := c.restaurantService.GetPublic(ctx.Request.Context(), id)
+	actor, ok := h.optional(c)
+	if !ok {
+		return
+	}
+	r, manage, err := h.svc.GetByID(c.Request.Context(), id, actor)
 	if err != nil {
-		c.handleError(ctx, err, "Failed to retrieve restaurant")
+		respondError(c, err)
 		return
 	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Restaurant retrieved successfully",
-		"data":    toRestaurantResponse(restaurant),
-	})
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, manage))
 }
 
-// ListMine returns the authenticated owner's restaurants (any status).
-func (c *RestaurantController) ListMine(ctx *gin.Context) {
-	actorID, ok := authenticatedUserID(ctx)
+func (h *RestaurantController) Create(c *gin.Context) {
+	actor, ok := h.required(c)
 	if !ok {
 		return
 	}
-
-	restaurants, err := c.restaurantService.ListMine(ctx.Request.Context(), actorID)
+	var req dto.CreateRestaurantRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		bindError(c, err)
+		return
+	}
+	r, err := h.svc.Create(c.Request.Context(), actor, req)
 	if err != nil {
-		c.handleError(ctx, err, "Failed to retrieve restaurants")
+		respondError(c, err)
 		return
 	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Restaurants retrieved successfully",
-		"data":    toRestaurantResponses(restaurants),
-	})
+	c.JSON(http.StatusCreated, dto.NewRestaurantResponse(r, true))
 }
 
-// Update applies a partial update. Only fields present in the body change.
-func (c *RestaurantController) Update(ctx *gin.Context) {
-	actorID, ok := authenticatedUserID(ctx)
+func (h *RestaurantController) Update(c *gin.Context) {
+	actor, ok := h.required(c)
 	if !ok {
 		return
 	}
-	id, ok := parseUUIDParam(ctx, "id")
+	id, ok := uuidParam(c, "id")
 	if !ok {
 		return
 	}
-
-	var req UpdateRestaurantRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error":   "Invalid restaurant data",
-			"details": err.Error(),
-		})
+	var req dto.UpdateRestaurantRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		bindError(c, err)
 		return
 	}
-
-	restaurant, err := c.restaurantService.Update(ctx.Request.Context(), actorID, id, service.UpdateRestaurantInput{
-		Name:           req.Name,
-		Description:    req.Description,
-		LogoURL:        req.LogoURL,
-		CoverImageURL:  req.CoverImageURL,
-		Phone:          req.Phone,
-		Email:          req.Email,
-		IsOpen:         req.IsOpen,
-		City:           req.City,
-		Area:           req.Area,
-		Street:         req.Street,
-		BuildingNumber: req.BuildingNumber,
-		Latitude:       req.Latitude,
-		Longitude:      req.Longitude,
-		Status:         req.Status,
-		CommissionRate: req.CommissionRate,
-	})
+	r, err := h.svc.Update(c.Request.Context(), id, actor, req)
 	if err != nil {
-		c.handleError(ctx, err, "Failed to update restaurant")
+		respondError(c, err)
 		return
 	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Restaurant updated successfully",
-		"data":    toRestaurantResponse(restaurant),
-	})
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
 }
 
-func (c *RestaurantController) Delete(ctx *gin.Context) {
-	actorID, ok := authenticatedUserID(ctx)
+func (h *RestaurantController) SetOpen(c *gin.Context) {
+	actor, ok := h.required(c)
 	if !ok {
 		return
 	}
-	id, ok := parseUUIDParam(ctx, "id")
+	id, ok := uuidParam(c, "id")
 	if !ok {
 		return
 	}
-
-	if err := c.restaurantService.Delete(ctx.Request.Context(), actorID, id); err != nil {
-		c.handleError(ctx, err, "Failed to delete restaurant")
+	var req dto.SetOpenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		bindError(c, err)
 		return
 	}
-
-	ctx.JSON(http.StatusOK, gin.H{"message": "Restaurant deleted successfully"})
-}
-
-// ---------- Helpers ----------
-
-func (c *RestaurantController) handleError(ctx *gin.Context, err error, fallback string) {
-	switch {
-	case errors.Is(err, service.ErrRestaurantNotFound):
-		ctx.JSON(http.StatusNotFound, gin.H{"error": "Restaurant not found"})
-	case errors.Is(err, service.ErrRestaurantForbidden):
-		ctx.JSON(http.StatusForbidden, gin.H{"error": "You don't have access to this restaurant"})
-	case errors.Is(err, service.ErrRestaurantOwnerNotFound):
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Owner not found"})
-	case errors.Is(err, service.ErrInvalidRestaurantStatus):
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid restaurant status"})
-	default:
-		log.Printf("restaurant controller: %s: %v", fallback, err)
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": fallback})
-	}
-}
-
-// authenticatedUserID reads the user ID set by middleware.Authenticate.
-// On failure it writes the 401 response and returns false.
-func authenticatedUserID(ctx *gin.Context) (uuid.UUID, bool) {
-	raw, exists := ctx.Get("user_id")
-	if !exists {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
-		return uuid.Nil, false
-	}
-	idString, ok := raw.(string)
-	if !ok {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
-		return uuid.Nil, false
-	}
-	id, err := uuid.Parse(idString)
+	r, err := h.svc.SetOpen(c.Request.Context(), id, actor, *req.IsOpen)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
-		return uuid.Nil, false
+		respondError(c, err)
+		return
 	}
-	return id, true
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
 }
 
-func parseUUIDParam(ctx *gin.Context, name string) (uuid.UUID, bool) {
-	id, err := uuid.Parse(ctx.Param(name))
+func (h *RestaurantController) UpdateStatus(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	var req dto.UpdateRestaurantStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		bindError(c, err)
+		return
+	}
+	r, err := h.svc.UpdateStatus(c.Request.Context(), id, actor, req)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid " + name})
-		return uuid.Nil, false
+		respondError(c, err)
+		return
 	}
-	return id, true
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
 }
 
-func parsePagination(ctx *gin.Context) (page, pageSize int) {
-	page, _ = strconv.Atoi(ctx.DefaultQuery("page", "1"))
-	pageSize, _ = strconv.Atoi(ctx.DefaultQuery("page_size", "20"))
-	if page < 1 {
-		page = 1
+func (h *RestaurantController) Delete(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
 	}
-	if pageSize < 1 {
-		pageSize = 20
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
 	}
-	if pageSize > 100 {
-		pageSize = 100
+	if err := h.svc.Delete(c.Request.Context(), id, actor); err != nil {
+		respondError(c, err)
+		return
 	}
-	return page, pageSize
+	c.Status(http.StatusNoContent)
+}
+
+// ---------- restaurant categories ----------
+
+func (h *RestaurantController) ListCategories(c *gin.Context) {
+	cats, err := h.svc.ListCategories(c.Request.Context())
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	out := make([]dto.RestaurantCategoryResponse, 0, len(cats))
+	for _, cat := range cats {
+		out = append(out, dto.NewRestaurantCategoryResponse(cat))
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *RestaurantController) CreateCategory(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	var req dto.CreateRestaurantCategoryRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		bindError(c, err)
+		return
+	}
+	cat, err := h.svc.CreateCategory(c.Request.Context(), actor, req)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, dto.NewRestaurantCategoryResponse(*cat))
+}
+
+func (h *RestaurantController) DeleteCategory(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	if err := h.svc.DeleteCategory(c.Request.Context(), actor, id); err != nil {
+		respondError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

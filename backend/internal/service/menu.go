@@ -3,383 +3,274 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
-	"github.com/google/uuid"
-	"gorm.io/gorm"
+	"sator.local/backend/internal/dto"
 	"sator.local/backend/internal/models"
 	"sator.local/backend/internal/repository"
-)
 
-var (
-	ErrCategoryNotFound = errors.New("category not found")
-	ErrProductNotFound  = errors.New("product not found")
-	ErrCategoryNotEmpty = errors.New("category still has products")
-	ErrInvalidCategory  = errors.New("category does not belong to this restaurant")
+	"github.com/google/uuid"
 )
 
 type MenuService struct {
-	menu        *repository.MenuRepo
-	restaurants *repository.RestaurantRepo
-	authz       RestaurantPermissionChecker
+	restaurants *repository.RestaurantRepository
+	menu        *repository.MenuRepository
 }
 
-func NewMenuService(
-	menu *repository.MenuRepo,
-	restaurants *repository.RestaurantRepo,
-	authz RestaurantPermissionChecker,
-) *MenuService {
-	return &MenuService{
-		menu:        menu,
-		restaurants: restaurants,
-		authz:       authz,
-	}
+func NewMenuService(restaurants *repository.RestaurantRepository, menu *repository.MenuRepository) *MenuService {
+	return &MenuService{restaurants: restaurants, menu: menu}
 }
 
-type CreateCategoryInput struct {
-	Name        string
-	Description *string
-	ImageURL    *string
-	SortOrder   int
-	IsActive    *bool // defaults to true
-}
-
-type UpdateCategoryInput struct {
-	Name        *string
-	Description *string
-	ImageURL    *string
-	SortOrder   *int
-	IsActive    *bool
-}
-
-type CreateProductInput struct {
-	CategoryID             uuid.UUID
-	Name                   string
-	Description            *string
-	Price                  float64
-	ImageURL               *string
-	PreparationTimeMinutes int
-	IsAvailable            *bool // defaults to true
-}
-
-type UpdateProductInput struct {
-	CategoryID             *uuid.UUID
-	Name                   *string
-	Description            *string
-	Price                  *float64
-	ImageURL               *string
-	PreparationTimeMinutes *int
-	IsAvailable            *bool
-}
-
-// ---------- Public reads (approved restaurants only) ----------
-
-func (s *MenuService) ListCategories(ctx context.Context, restaurantID uuid.UUID) ([]models.Category, error) {
-	if err := s.requireApprovedRestaurant(ctx, restaurantID); err != nil {
-		return nil, err
-	}
-	return s.menu.ListCategories(ctx, restaurantID, true)
-}
-
-func (s *MenuService) ListProducts(
-	ctx context.Context,
-	restaurantID uuid.UUID,
-	filter repository.ProductFilter,
-) ([]models.Product, int64, error) {
-	if err := s.requireApprovedRestaurant(ctx, restaurantID); err != nil {
-		return nil, 0, err
-	}
-	filter.RestaurantID = restaurantID
-	filter.OnlyVisible = true
-	return s.menu.ListProducts(ctx, filter)
-}
-
-func (s *MenuService) GetProduct(ctx context.Context, productID uuid.UUID) (*models.Product, error) {
-	product, err := s.findProduct(ctx, productID)
+// visibleRestaurant: approved restaurants are public; others only for owner/admin.
+func (s *MenuService) visibleRestaurant(ctx context.Context, id uuid.UUID, actor *Actor) (*models.Restaurant, bool, error) {
+	r, err := s.restaurants.FindByID(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, false, mapRepoErr(err)
 	}
-	if err := s.requireApprovedRestaurant(ctx, product.RestaurantID); err != nil {
-		return nil, ErrProductNotFound
+	manage := canManage(actor, r)
+	if !manage && r.Status != RestaurantStatusApproved {
+		return nil, false, ErrNotFound
 	}
-	category, err := s.menu.FindCategoryByID(ctx, product.CategoryID)
-	if err != nil || !category.IsActive {
-		if err == nil || errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrProductNotFound
+	return r, manage, nil
+}
+
+func (s *MenuService) manageableRestaurant(ctx context.Context, id uuid.UUID, actor Actor) (*models.Restaurant, error) {
+	r, err := s.restaurants.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if !canManage(&actor, r) {
+		return nil, ErrForbidden
+	}
+	return r, nil
+}
+
+// categoryBelongsTo ensures the menu category exists and belongs to the restaurant.
+func (s *MenuService) categoryBelongsTo(ctx context.Context, categoryID, restaurantID uuid.UUID) error {
+	c, err := s.menu.FindCategoryByID(ctx, categoryID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return fmt.Errorf("%w: category_id does not exist", ErrInvalidInput)
 		}
-		return nil, err
+		return mapRepoErr(err)
 	}
-	return product, nil
+	if c.RestaurantID != restaurantID {
+		return fmt.Errorf("%w: category belongs to a different restaurant", ErrInvalidInput)
+	}
+	return nil
 }
 
-// ---------- Manager reads (owner/admin; includes hidden items) ----------
+// ---------- menu categories ----------
 
-func (s *MenuService) ManageListCategories(
-	ctx context.Context,
-	actorID, restaurantID uuid.UUID,
-) ([]models.Category, error) {
-	if err := s.authorizeRestaurant(ctx, actorID, restaurantID); err != nil {
+// GetMenu returns categories with their products nested.
+func (s *MenuService) GetMenu(ctx context.Context, restaurantID uuid.UUID, actor *Actor) ([]models.Category, error) {
+	_, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)
+	if err != nil {
 		return nil, err
 	}
-	return s.menu.ListCategories(ctx, restaurantID, false)
+	cats, err := s.menu.ListCategories(ctx, restaurantID, !manage, true)
+	return cats, mapRepoErr(err)
 }
 
-func (s *MenuService) ManageListProducts(
-	ctx context.Context,
-	actorID, restaurantID uuid.UUID,
-	filter repository.ProductFilter,
-) ([]models.Product, int64, error) {
-	if err := s.authorizeRestaurant(ctx, actorID, restaurantID); err != nil {
+func (s *MenuService) ListCategories(ctx context.Context, restaurantID uuid.UUID, actor *Actor) ([]models.Category, error) {
+	_, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)
+	if err != nil {
+		return nil, err
+	}
+	cats, err := s.menu.ListCategories(ctx, restaurantID, !manage, false)
+	return cats, mapRepoErr(err)
+}
+
+func (s *MenuService) CreateCategory(ctx context.Context, restaurantID uuid.UUID, actor Actor, req dto.CreateMenuCategoryRequest) (*models.Category, error) {
+	if _, err := s.manageableRestaurant(ctx, restaurantID, actor); err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return nil, fmt.Errorf("%w: name is required", ErrInvalidInput)
+	}
+	c := &models.Category{
+		RestaurantID: restaurantID, Name: name,
+		Description: req.Description, ImageURL: req.ImageURL, IsActive: true,
+	}
+	if req.SortOrder != nil {
+		c.SortOrder = *req.SortOrder
+	}
+	if req.IsActive != nil {
+		c.IsActive = *req.IsActive
+	}
+	if err := s.menu.CreateCategory(ctx, c); err != nil {
+		return nil, mapRepoErr(err)
+	}
+	return c, nil
+}
+
+func (s *MenuService) UpdateCategory(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateMenuCategoryRequest) (*models.Category, error) {
+	c, err := s.menu.FindCategoryByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if _, err := s.manageableRestaurant(ctx, c.RestaurantID, actor); err != nil {
+		return nil, err
+	}
+	if req.Name != nil {
+		c.Name = strings.TrimSpace(*req.Name)
+	}
+	if req.Description != nil {
+		c.Description = req.Description
+	}
+	if req.ImageURL != nil {
+		c.ImageURL = req.ImageURL
+	}
+	if req.SortOrder != nil {
+		c.SortOrder = *req.SortOrder
+	}
+	if req.IsActive != nil {
+		c.IsActive = *req.IsActive
+	}
+	if err := s.menu.UpdateCategory(ctx, c); err != nil {
+		return nil, mapRepoErr(err)
+	}
+	return c, nil
+}
+
+func (s *MenuService) DeleteCategory(ctx context.Context, id uuid.UUID, actor Actor) error {
+	c, err := s.menu.FindCategoryByID(ctx, id)
+	if err != nil {
+		return mapRepoErr(err)
+	}
+	if _, err := s.manageableRestaurant(ctx, c.RestaurantID, actor); err != nil {
+		return err
+	}
+	n, err := s.menu.CountProductsInCategory(ctx, id)
+	if err != nil {
+		return mapRepoErr(err)
+	}
+	if n > 0 {
+		return fmt.Errorf("%w: category still has %d product(s); move or delete them first", ErrConflict, n)
+	}
+	return mapRepoErr(s.menu.DeleteCategory(ctx, id))
+}
+
+// ---------- products ----------
+
+func (s *MenuService) ListProducts(ctx context.Context, restaurantID uuid.UUID, actor *Actor, q dto.ProductListQuery) ([]models.Product, int64, error) {
+	_, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)
+	if err != nil {
 		return nil, 0, err
 	}
-	filter.RestaurantID = restaurantID
-	filter.OnlyVisible = false
-	return s.menu.ListProducts(ctx, filter)
+	f := repository.ProductFilter{
+		OnlyAvailable: q.Available, Query: q.Q,
+		OnlyActiveCategories: !manage,
+		Offset:               q.Offset(), Limit: q.PageSize,
+	}
+	if q.CategoryID != "" {
+		id, err := uuid.Parse(q.CategoryID)
+		if err != nil {
+			return nil, 0, fmt.Errorf("%w: category_id must be a UUID", ErrInvalidInput)
+		}
+		f.CategoryID = &id
+	}
+	items, total, err := s.menu.ListProducts(ctx, restaurantID, f)
+	return items, total, mapRepoErr(err)
 }
 
-// ---------- Categories ----------
-
-func (s *MenuService) CreateCategory(
-	ctx context.Context,
-	actorID, restaurantID uuid.UUID,
-	in CreateCategoryInput,
-) (*models.Category, error) {
-	if err := s.authorizeRestaurant(ctx, actorID, restaurantID); err != nil {
-		return nil, err
+func (s *MenuService) GetProduct(ctx context.Context, id uuid.UUID, actor *Actor) (*models.Product, error) {
+	p, err := s.menu.FindProductByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
 	}
-
-	isActive := true
-	if in.IsActive != nil {
-		isActive = *in.IsActive
-	}
-
-	category := &models.Category{
-		RestaurantID: restaurantID,
-		Name:         in.Name,
-		Description:  in.Description,
-		ImageURL:     in.ImageURL,
-		SortOrder:    in.SortOrder,
-		IsActive:     isActive,
-	}
-	if err := s.menu.CreateCategory(ctx, category); err != nil {
-		return nil, err
-	}
-	return category, nil
-}
-
-func (s *MenuService) UpdateCategory(
-	ctx context.Context,
-	actorID, categoryID uuid.UUID,
-	in UpdateCategoryInput,
-) (*models.Category, error) {
-	category, err := s.findCategory(ctx, categoryID)
+	_, manage, err := s.visibleRestaurant(ctx, p.RestaurantID, actor)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.authorizeRestaurant(ctx, actorID, category.RestaurantID); err != nil {
-		return nil, err
+	if !manage {
+		c, err := s.menu.FindCategoryByID(ctx, p.CategoryID)
+		if err != nil || !c.IsActive {
+			return nil, ErrNotFound
+		}
 	}
-
-	if in.Name != nil {
-		category.Name = *in.Name
-	}
-	if in.Description != nil {
-		category.Description = in.Description
-	}
-	if in.ImageURL != nil {
-		category.ImageURL = in.ImageURL
-	}
-	if in.SortOrder != nil {
-		category.SortOrder = *in.SortOrder
-	}
-	if in.IsActive != nil {
-		category.IsActive = *in.IsActive
-	}
-
-	if err := s.menu.UpdateCategory(ctx, category); err != nil {
-		return nil, err
-	}
-	return category, nil
+	return p, nil
 }
 
-// DeleteCategory only deletes empty categories. Because products are soft
-// deleted, a category that ever had products can't be removed; deactivate it
-// with is_active=false instead.
-func (s *MenuService) DeleteCategory(ctx context.Context, actorID, categoryID uuid.UUID) error {
-	category, err := s.findCategory(ctx, categoryID)
-	if err != nil {
-		return err
+func (s *MenuService) CreateProduct(ctx context.Context, restaurantID uuid.UUID, actor Actor, req dto.CreateProductRequest) (*models.Product, error) {
+	if _, err := s.manageableRestaurant(ctx, restaurantID, actor); err != nil {
+		return nil, err
 	}
-	if err := s.authorizeRestaurant(ctx, actorID, category.RestaurantID); err != nil {
-		return err
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return nil, fmt.Errorf("%w: name is required", ErrInvalidInput)
 	}
-
-	count, err := s.menu.CountProductsInCategory(ctx, categoryID)
-	if err != nil {
-		return err
+	if err := s.categoryBelongsTo(ctx, req.CategoryID, restaurantID); err != nil {
+		return nil, err
 	}
-	if count > 0 {
-		return ErrCategoryNotEmpty
+	p := &models.Product{
+		RestaurantID: restaurantID, CategoryID: req.CategoryID, Name: name,
+		Description: req.Description, Price: req.Price, ImageURL: req.ImageURL,
+		IsAvailable: true,
 	}
-	return s.menu.DeleteCategory(ctx, categoryID)
+	if req.PreparationTimeMinutes != nil {
+		p.PreparationTimeMinutes = *req.PreparationTimeMinutes
+	}
+	if req.IsAvailable != nil {
+		p.IsAvailable = *req.IsAvailable
+	}
+	if err := s.menu.CreateProduct(ctx, p); err != nil {
+		return nil, mapRepoErr(err)
+	}
+	return p, nil
 }
 
-// ---------- Products ----------
-
-func (s *MenuService) CreateProduct(
-	ctx context.Context,
-	actorID, restaurantID uuid.UUID,
-	in CreateProductInput,
-) (*models.Product, error) {
-	if err := s.authorizeRestaurant(ctx, actorID, restaurantID); err != nil {
-		return nil, err
-	}
-	if err := s.ensureCategoryInRestaurant(ctx, in.CategoryID, restaurantID); err != nil {
-		return nil, err
-	}
-
-	isAvailable := true
-	if in.IsAvailable != nil {
-		isAvailable = *in.IsAvailable
-	}
-
-	product := &models.Product{
-		RestaurantID:           restaurantID,
-		CategoryID:             in.CategoryID,
-		Name:                   in.Name,
-		Description:            in.Description,
-		Price:                  in.Price,
-		ImageURL:               in.ImageURL,
-		PreparationTimeMinutes: in.PreparationTimeMinutes,
-		IsAvailable:            isAvailable,
-	}
-	if err := s.menu.CreateProduct(ctx, product); err != nil {
-		return nil, err
-	}
-	return product, nil
-}
-
-func (s *MenuService) UpdateProduct(
-	ctx context.Context,
-	actorID, productID uuid.UUID,
-	in UpdateProductInput,
-) (*models.Product, error) {
-	product, err := s.findProduct(ctx, productID)
+func (s *MenuService) UpdateProduct(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateProductRequest) (*models.Product, error) {
+	p, err := s.menu.FindProductByID(ctx, id)
 	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if _, err := s.manageableRestaurant(ctx, p.RestaurantID, actor); err != nil {
 		return nil, err
 	}
-	if err := s.authorizeRestaurant(ctx, actorID, product.RestaurantID); err != nil {
-		return nil, err
-	}
-
-	if in.CategoryID != nil {
-		if err := s.ensureCategoryInRestaurant(ctx, *in.CategoryID, product.RestaurantID); err != nil {
+	if req.CategoryID != nil {
+		if err := s.categoryBelongsTo(ctx, *req.CategoryID, p.RestaurantID); err != nil {
 			return nil, err
 		}
-		product.CategoryID = *in.CategoryID
+		p.CategoryID = *req.CategoryID
 	}
-	if in.Name != nil {
-		product.Name = *in.Name
+	if req.Name != nil {
+		p.Name = strings.TrimSpace(*req.Name)
 	}
-	if in.Description != nil {
-		product.Description = in.Description
+	if req.Description != nil {
+		p.Description = req.Description
 	}
-	if in.Price != nil {
-		product.Price = *in.Price
+	if req.Price != nil {
+		p.Price = *req.Price
 	}
-	if in.ImageURL != nil {
-		product.ImageURL = in.ImageURL
+	if req.ImageURL != nil {
+		p.ImageURL = req.ImageURL
 	}
-	if in.PreparationTimeMinutes != nil {
-		product.PreparationTimeMinutes = *in.PreparationTimeMinutes
+	if req.PreparationTimeMinutes != nil {
+		p.PreparationTimeMinutes = *req.PreparationTimeMinutes
 	}
-	if in.IsAvailable != nil {
-		product.IsAvailable = *in.IsAvailable
+	if req.IsAvailable != nil {
+		p.IsAvailable = *req.IsAvailable
 	}
-
-	if err := s.menu.UpdateProduct(ctx, product); err != nil {
-		return nil, err
+	if err := s.menu.UpdateProduct(ctx, p); err != nil {
+		return nil, mapRepoErr(err)
 	}
-	return product, nil
+	return p, nil
 }
 
-func (s *MenuService) DeleteProduct(ctx context.Context, actorID, productID uuid.UUID) error {
-	product, err := s.findProduct(ctx, productID)
-	if err != nil {
-		return err
-	}
-	if err := s.authorizeRestaurant(ctx, actorID, product.RestaurantID); err != nil {
-		return err
-	}
-	return s.menu.DeleteProduct(ctx, productID)
+func (s *MenuService) SetAvailability(ctx context.Context, id uuid.UUID, actor Actor, available bool) (*models.Product, error) {
+	return s.UpdateProduct(ctx, id, actor, dto.UpdateProductRequest{IsAvailable: &available})
 }
 
-// ---------- Helpers ----------
-
-func (s *MenuService) requireApprovedRestaurant(ctx context.Context, restaurantID uuid.UUID) error {
-	restaurant, err := s.restaurants.FindByID(ctx, restaurantID)
+func (s *MenuService) DeleteProduct(ctx context.Context, id uuid.UUID, actor Actor) error {
+	p, err := s.menu.FindProductByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrRestaurantNotFound
-		}
+		return mapRepoErr(err)
+	}
+	if _, err := s.manageableRestaurant(ctx, p.RestaurantID, actor); err != nil {
 		return err
 	}
-	if restaurant.Status != RestaurantStatusApproved {
-		return ErrRestaurantNotFound
-	}
-	return nil
-}
-
-// authorizeRestaurant checks the actor owns the restaurant or is an admin.
-func (s *MenuService) authorizeRestaurant(ctx context.Context, actorID, restaurantID uuid.UUID) error {
-	restaurant, err := s.restaurants.FindByID(ctx, restaurantID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrRestaurantNotFound
-		}
-		return err
-	}
-	isAdmin, err := s.authz.HasPermission(ctx, actorID, permManageAllRestaurants)
-	if err != nil {
-		return err
-	}
-	if !isAdmin && restaurant.OwnerID != actorID {
-		return ErrRestaurantForbidden
-	}
-	return nil
-}
-
-func (s *MenuService) ensureCategoryInRestaurant(ctx context.Context, categoryID, restaurantID uuid.UUID) error {
-	category, err := s.menu.FindCategoryByID(ctx, categoryID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrInvalidCategory
-		}
-		return err
-	}
-	if category.RestaurantID != restaurantID {
-		return ErrInvalidCategory
-	}
-	return nil
-}
-
-func (s *MenuService) findCategory(ctx context.Context, id uuid.UUID) (*models.Category, error) {
-	category, err := s.menu.FindCategoryByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrCategoryNotFound
-		}
-		return nil, err
-	}
-	return category, nil
-}
-
-func (s *MenuService) findProduct(ctx context.Context, id uuid.UUID) (*models.Product, error) {
-	product, err := s.menu.FindProductByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrProductNotFound
-		}
-		return nil, err
-	}
-	return product, nil
+	return mapRepoErr(s.menu.DeleteProduct(ctx, id))
 }
