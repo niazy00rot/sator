@@ -101,7 +101,7 @@ func (s *AuthService) Register(
 	if err != nil {
 		return nil, err
 	}
-	roleID, err := s.roleRepo.FindIDByName(ctx, "CUSTOMER")
+	roleID, err := s.roleRepo.FindIDByName(ctx, "customer")
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (s *AuthService) Register(
 		return nil, err
 	}
 
-	return s.issueSession(ctx, user, "CUSTOMER")
+	return s.issueSession(ctx, user, "customer")
 }
 
 func (s *AuthService) Login(

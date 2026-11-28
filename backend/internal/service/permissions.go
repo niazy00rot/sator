@@ -1,6 +1,6 @@
 package service
 
 const (
-	PermRestaurantCreate    = "restaurant:create"
-	PermRestaurantManageAny = "restaurant:manage_any"
+	PermRestaurantCreate    = "restaurant.create"
+	PermRestaurantManageAny = "admin.restaurant.update"
 )

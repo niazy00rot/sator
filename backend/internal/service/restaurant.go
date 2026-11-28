@@ -116,7 +116,9 @@ func (s *RestaurantService) Update(ctx context.Context, id uuid.UUID, actor Acto
 	}
 	setTrimmed := func(dst *string, src *string) {
 		if src != nil {
-			*dst = strings.TrimSpace(*src)
+			if trimmed := strings.TrimSpace(*src); trimmed != "" {
+				*dst = trimmed
+			}
 		}
 	}
 	setTrimmed(&r.Name, req.Name)
@@ -166,7 +168,8 @@ func (s *RestaurantService) SetOpen(ctx context.Context, id uuid.UUID, actor Act
 	if err := s.repo.Update(ctx, r, nil); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	return r, nil
+	// Re-fetch so the returned UpdatedAt is fresh.
+	return s.get(ctx, id)
 }
 
 // UpdateStatus: admin only (approve / reject / suspend, set commission).
@@ -190,7 +193,8 @@ func (s *RestaurantService) UpdateStatus(ctx context.Context, id uuid.UUID, acto
 	if err := s.repo.Update(ctx, r, nil); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	return r, nil
+	// Re-fetch so the returned UpdatedAt is fresh.
+	return s.get(ctx, id)
 }
 
 func (s *RestaurantService) Delete(ctx context.Context, id uuid.UUID, actor Actor) error {

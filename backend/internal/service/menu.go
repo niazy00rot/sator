@@ -70,7 +70,22 @@ func (s *MenuService) GetMenu(ctx context.Context, restaurantID uuid.UUID, actor
 		return nil, err
 	}
 	cats, err := s.menu.ListCategories(ctx, restaurantID, !manage, true)
-	return cats, mapRepoErr(err)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if !manage {
+		// Non-managers must not see unavailable products.
+		for i := range cats {
+			kept := cats[i].Products[:0]
+			for _, p := range cats[i].Products {
+				if p.IsAvailable {
+					kept = append(kept, p)
+				}
+			}
+			cats[i].Products = kept
+		}
+	}
+	return cats, nil
 }
 
 func (s *MenuService) ListCategories(ctx context.Context, restaurantID uuid.UUID, actor *Actor) ([]models.Category, error) {
@@ -115,7 +130,9 @@ func (s *MenuService) UpdateCategory(ctx context.Context, id uuid.UUID, actor Ac
 		return nil, err
 	}
 	if req.Name != nil {
-		c.Name = strings.TrimSpace(*req.Name)
+		if name := strings.TrimSpace(*req.Name); name != "" {
+			c.Name = name
+		}
 	}
 	if req.Description != nil {
 		c.Description = req.Description
@@ -132,7 +149,12 @@ func (s *MenuService) UpdateCategory(ctx context.Context, id uuid.UUID, actor Ac
 	if err := s.menu.UpdateCategory(ctx, c); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	return c, nil
+	// Re-fetch so the returned UpdatedAt is fresh.
+	fresh, err := s.menu.FindCategoryByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	return fresh, nil
 }
 
 func (s *MenuService) DeleteCategory(ctx context.Context, id uuid.UUID, actor Actor) error {
@@ -165,6 +187,11 @@ func (s *MenuService) ListProducts(ctx context.Context, restaurantID uuid.UUID, 
 		OnlyActiveCategories: !manage,
 		Offset:               q.Offset(), Limit: q.PageSize,
 	}
+	if !manage {
+		// Non-managers only ever see available products.
+		onlyAvailable := true
+		f.OnlyAvailable = &onlyAvailable
+	}
 	if q.CategoryID != "" {
 		id, err := uuid.Parse(q.CategoryID)
 		if err != nil {
@@ -186,6 +213,9 @@ func (s *MenuService) GetProduct(ctx context.Context, id uuid.UUID, actor *Actor
 		return nil, err
 	}
 	if !manage {
+		if !p.IsAvailable {
+			return nil, ErrNotFound
+		}
 		c, err := s.menu.FindCategoryByID(ctx, p.CategoryID)
 		if err != nil || !c.IsActive {
 			return nil, ErrNotFound
@@ -237,7 +267,9 @@ func (s *MenuService) UpdateProduct(ctx context.Context, id uuid.UUID, actor Act
 		p.CategoryID = *req.CategoryID
 	}
 	if req.Name != nil {
-		p.Name = strings.TrimSpace(*req.Name)
+		if name := strings.TrimSpace(*req.Name); name != "" {
+			p.Name = name
+		}
 	}
 	if req.Description != nil {
 		p.Description = req.Description
@@ -257,7 +289,12 @@ func (s *MenuService) UpdateProduct(ctx context.Context, id uuid.UUID, actor Act
 	if err := s.menu.UpdateProduct(ctx, p); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	return p, nil
+	// Re-fetch so the returned UpdatedAt is fresh.
+	fresh, err := s.menu.FindProductByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	return fresh, nil
 }
 
 func (s *MenuService) SetAvailability(ctx context.Context, id uuid.UUID, actor Actor, available bool) (*models.Product, error) {

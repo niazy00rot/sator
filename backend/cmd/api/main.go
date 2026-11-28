@@ -25,20 +25,20 @@ func main() {
 	userRepo := repository.NewUserRepo(db)
 	refreshTokenRepo := repository.NewRefreshTokenRepo(db)
 	roleRepo := repository.NewRoleRepo(db)
-	authzRepo := repository.NewAuthorizationRepository(db) // adjust if your constructor is named differently
-	restaurantRepo := repository.NewRestaurantRepo(db)
-	menuRepo := repository.NewMenuRepo(db)
+	authzRepo := repository.NewAuthorizationRepository(db)
+	restaurantRepo := repository.NewRestaurantRepository(db)
+	menuRepo := repository.NewMenuRepository(db)
 
 	// Services
 	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, roleRepo)
 	authzSvc := service.NewAuthorizationService(authzRepo)
-	restaurantSvc := service.NewRestaurantService(restaurantRepo, userRepo, authzSvc)
-	menuSvc := service.NewMenuService(menuRepo, restaurantRepo, authzSvc)
+	restaurantSvc := service.NewRestaurantService(restaurantRepo)
+	menuSvc := service.NewMenuService(restaurantRepo, menuRepo)
 
 	// Controllers
 	authCtrl := controller.NewAuthController(authSvc)
-	restaurantCtrl := controller.NewRestaurantController(restaurantSvc)
-	menuCtrl := controller.NewMenuController(menuSvc)
+	restaurantCtrl := controller.NewRestaurantController(restaurantSvc, authzSvc)
+	menuCtrl := controller.NewMenuController(menuSvc, authzSvc)
 
 	router := gin.Default()
 	router.Use(middleware.CORS())
@@ -52,8 +52,8 @@ func main() {
 
 	api := router.Group("/api")
 	route.RegisterAuthRouter(api, authCtrl)
-	route.RegisterRestaurantRouter(api, restaurantCtrl, authzSvc)
-	route.RegisterMenuRouter(api, menuCtrl, authzSvc)
+	route.RegisterRestaurantRoutes(api, restaurantCtrl, authzSvc)
+	route.RegisterMenuRoutes(api, menuCtrl)
 
 	port := os.Getenv("PORT")
 	if port == "" {

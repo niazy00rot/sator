@@ -18,7 +18,7 @@ type PermissionChecker interface {
 }
 
 // actorResolver builds the caller from the "user_id" set by Authenticate / OptionalAuthenticate.
-// IsAdmin = holds the restaurant:manage_any permission.
+// IsAdmin = holds the admin.restaurant.update permission.
 type actorResolver struct{ authz PermissionChecker }
 
 func (r actorResolver) resolve(c *gin.Context) (*service.Actor, error) {

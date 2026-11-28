@@ -1,4 +1,3 @@
-
 package database
 
 import (
@@ -176,6 +175,7 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 			"profile.read",
 			"profile.update",
 			"restaurant.read",
+			"restaurant.create",
 			"restaurant.update_own",
 			"restaurant.update_status_own",
 			"restaurant_category.read",

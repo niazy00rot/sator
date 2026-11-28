@@ -10,8 +10,8 @@ import (
 func OptionalAuthenticate() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		secret := os.Getenv("JWT_SECRET")
-		tokenString, err := c.Cookie("access_token")
-		if secret == "" || err != nil {
+		tokenString := tokenFromRequest(c)
+		if secret == "" || tokenString == "" {
 			c.Next()
 			return
 		}
