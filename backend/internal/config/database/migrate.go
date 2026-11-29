@@ -1,22 +1,63 @@
-package database
+﻿package database
 
 import (
-	"fmt"
-	"time"
+    "fmt"
 
-	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
-	"sator.local/backend/internal/models"
+    "gorm.io/gorm"
+
+    "sator.local/backend/internal/models"
 )
 
-const defaultSeedPassword = "SatorTest123!"
+func Migrate(db *gorm.DB) error {
+    return db.Transaction(func(tx *gorm.DB) error {
 
-type seedProduct struct {
-	name        string
-	description string
-	price       float64
-	prepMinutes int
+        // 1. Get existing tables.
+        tables, err := tx.Migrator().GetTables()
+        if err != nil {
+            return fmt.Errorf("failed to get tables: %w", err)
+        }
+
+        // 2. Drop existing tables.
+        if len(tables) > 0 {
+            tableArgs := make([]interface{}, len(tables))
+
+            for i, table := range tables {
+                tableArgs[i] = table
+            }
+
+            if err := tx.Migrator().DropTable(tableArgs...); err != nil {
+                return fmt.Errorf("failed to drop tables: %w", err)
+            }
+        }
+
+        // 3. Create all models.
+        if err := tx.AutoMigrate(
+            &models.User{},
+            &models.RefreshToken{},
+            &models.UserAuthProvider{},
+
+            &models.Role{},
+            &models.Permission{},
+            &models.RolePermission{},
+
+            &models.RestaurantCategory{},
+            &models.Restaurant{},
+
+            &models.Category{},
+            &models.Product{},
+        ); err != nil {
+            return fmt.Errorf("migration failed: %w", err)
+        }
+
+        // 4. Seed default data.
+        if err := Seed(tx); err != nil {
+            return fmt.Errorf("seeding failed: %w", err)
+        }
+
+        return nil
+    })
 }
+<<<<<<< HEAD
 
 type seedCategory struct {
 	name        string
@@ -326,3 +367,5 @@ func Seed(db *gorm.DB) error {
 
 	return nil
 }
+=======
+>>>>>>> a51358ae101cf4e5435ca517c03e87378bb9d0c4

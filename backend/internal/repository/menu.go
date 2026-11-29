@@ -3,160 +3,124 @@ package repository
 import (
 	"context"
 
+	"sator.local/backend/internal/models"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"sator.local/backend/internal/models"
 )
 
-type MenuRepo struct {
-	db *gorm.DB
+type ProductFilter struct {
+	CategoryID           *uuid.UUID
+	OnlyAvailable        *bool
+	OnlyActiveCategories bool
+	Query                string
+	Offset               int
+	Limit                int
 }
 
-func NewMenuRepo(db *gorm.DB) *MenuRepo {
-	return &MenuRepo{
-		db: db,
+type MenuRepository struct{ db *gorm.DB }
+
+func NewMenuRepository(db *gorm.DB) *MenuRepository { return &MenuRepository{db: db} }
+
+// ---------- menu categories ----------
+
+func (r *MenuRepository) CreateCategory(ctx context.Context, c *models.Category) error {
+	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Create(c).Error)
+}
+
+func (r *MenuRepository) FindCategoryByID(ctx context.Context, id uuid.UUID) (*models.Category, error) {
+	var c models.Category
+	if err := r.db.WithContext(ctx).First(&c, "id = ?", id).Error; err != nil {
+		return nil, translate(err)
 	}
+	return &c, nil
 }
 
-// ---------- Categories ----------
-
-// CreateCategory works around a GORM quirk: a zero-value bool with a
-// `default:true` tag is replaced by the default on insert, so an explicit
-// false must be written with a follow-up update.
-func (r *MenuRepo) CreateCategory(ctx context.Context, c *models.Category) error {
-	wantActive := c.IsActive
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit(clause.Associations).Create(c).Error; err != nil {
-			return err
-		}
-		if !wantActive {
-			if err := tx.Model(c).Update("is_active", false).Error; err != nil {
-				return err
-			}
-			c.IsActive = false
-		}
-		return nil
-	})
-}
-
-func (r *MenuRepo) FindCategoryByID(ctx context.Context, id uuid.UUID) (*models.Category, error) {
-	var category models.Category
-	if err := r.db.WithContext(ctx).First(&category, "id = ?", id).Error; err != nil {
-		return nil, err
-	}
-	return &category, nil
-}
-
-func (r *MenuRepo) ListCategories(ctx context.Context, restaurantID uuid.UUID, onlyActive bool) ([]models.Category, error) {
-	q := r.db.WithContext(ctx).Where("restaurant_id = ?", restaurantID)
+func (r *MenuRepository) ListCategories(ctx context.Context, restaurantID uuid.UUID, onlyActive, withProducts bool) ([]models.Category, error) {
+	q := r.db.WithContext(ctx).Where("restaurant_id = ?", restaurantID).Order("sort_order ASC, name ASC")
 	if onlyActive {
 		q = q.Where("is_active = ?", true)
 	}
-	var categories []models.Category
-	err := q.Order("sort_order ASC, name ASC").Find(&categories).Error
-	return categories, err
+	if withProducts {
+		q = q.Preload("Products", func(db *gorm.DB) *gorm.DB { return db.Order("name ASC") })
+	}
+	var cats []models.Category
+	err := q.Find(&cats).Error
+	return cats, translate(err)
 }
 
-func (r *MenuRepo) UpdateCategory(ctx context.Context, c *models.Category) error {
-	return r.db.WithContext(ctx).Omit(clause.Associations).Save(c).Error
+func (r *MenuRepository) UpdateCategory(ctx context.Context, c *models.Category) error {
+	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Save(c).Error)
 }
 
-// CountProductsInCategory counts soft-deleted products too, because they still
-// reference the category through the foreign key.
-func (r *MenuRepo) CountProductsInCategory(ctx context.Context, categoryID uuid.UUID) (int64, error) {
+func (r *MenuRepository) DeleteCategory(ctx context.Context, id uuid.UUID) error {
+	res := r.db.WithContext(ctx).Delete(&models.Category{}, "id = ?", id)
+	if res.Error != nil {
+		return translate(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *MenuRepository) CountProductsInCategory(ctx context.Context, categoryID uuid.UUID) (int64, error) {
 	var n int64
-	err := r.db.WithContext(ctx).Unscoped().
-		Model(&models.Product{}).
-		Where("category_id = ?", categoryID).
-		Count(&n).Error
-	return n, err
+	err := r.db.WithContext(ctx).Model(&models.Product{}).Where("category_id = ?", categoryID).Count(&n).Error
+	return n, translate(err)
 }
 
-func (r *MenuRepo) DeleteCategory(ctx context.Context, id uuid.UUID) error {
-	return r.db.WithContext(ctx).Delete(&models.Category{}, "id = ?", id).Error
+// ---------- products ----------
+
+func (r *MenuRepository) CreateProduct(ctx context.Context, p *models.Product) error {
+	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Create(p).Error)
 }
 
-// ---------- Products ----------
-
-type ProductFilter struct {
-	RestaurantID uuid.UUID
-	CategoryID   *uuid.UUID
-	IsAvailable  *bool
-	Search       string
-	OnlyVisible  bool // public view: hide products whose category is inactive
-	Page         int
-	PageSize     int
-}
-
-// CreateProduct has the same zero-value bool workaround as CreateCategory.
-func (r *MenuRepo) CreateProduct(ctx context.Context, p *models.Product) error {
-	wantAvailable := p.IsAvailable
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit(clause.Associations).Create(p).Error; err != nil {
-			return err
-		}
-		if !wantAvailable {
-			if err := tx.Model(p).Update("is_available", false).Error; err != nil {
-				return err
-			}
-			p.IsAvailable = false
-		}
-		return nil
-	})
-}
-
-func (r *MenuRepo) FindProductByID(ctx context.Context, id uuid.UUID) (*models.Product, error) {
-	var product models.Product
-	if err := r.db.WithContext(ctx).First(&product, "id = ?", id).Error; err != nil {
-		return nil, err
+func (r *MenuRepository) FindProductByID(ctx context.Context, id uuid.UUID) (*models.Product, error) {
+	var p models.Product
+	if err := r.db.WithContext(ctx).First(&p, "id = ?", id).Error; err != nil {
+		return nil, translate(err)
 	}
-	return &product, nil
+	return &p, nil
 }
 
-func (r *MenuRepo) ListProducts(ctx context.Context, f ProductFilter) ([]models.Product, int64, error) {
-	q := r.db.WithContext(ctx).
-		Model(&models.Product{}).
-		Joins("JOIN categories ON categories.id = products.category_id").
-		Where("products.restaurant_id = ?", f.RestaurantID)
-
-	if f.OnlyVisible {
-		q = q.Where("categories.is_active = ?", true)
-	}
+func (r *MenuRepository) ListProducts(ctx context.Context, restaurantID uuid.UUID, f ProductFilter) ([]models.Product, int64, error) {
+	q := r.db.WithContext(ctx).Model(&models.Product{}).Where("restaurant_id = ?", restaurantID)
 	if f.CategoryID != nil {
-		q = q.Where("products.category_id = ?", *f.CategoryID)
+		q = q.Where("category_id = ?", *f.CategoryID)
 	}
-	if f.IsAvailable != nil {
-		q = q.Where("products.is_available = ?", *f.IsAvailable)
+	if f.OnlyAvailable != nil {
+		q = q.Where("is_available = ?", *f.OnlyAvailable)
 	}
-	if f.Search != "" {
-		q = q.Where("products.name ILIKE ?", "%"+f.Search+"%")
+	if f.Query != "" {
+		q = q.Where("name ILIKE ?", "%"+f.Query+"%")
 	}
-
-	q = q.Session(&gorm.Session{})
+	if f.OnlyActiveCategories {
+		sub := r.db.Model(&models.Category{}).Select("id").Where("is_active = ?", true)
+		q = q.Where("category_id IN (?)", sub)
+	}
 
 	var total int64
-	if err := q.Count(&total).Error; err != nil {
-		return nil, 0, err
+	if err := q.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, translate(err)
 	}
-
-	var products []models.Product
-	err := q.Select("products.*").
-		Order("categories.sort_order ASC, products.name ASC").
-		Limit(f.PageSize).
-		Offset((f.Page - 1) * f.PageSize).
-		Find(&products).Error
-	if err != nil {
-		return nil, 0, err
-	}
-	return products, total, nil
+	var items []models.Product
+	err := q.Order("name ASC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+	return items, total, translate(err)
 }
 
-func (r *MenuRepo) UpdateProduct(ctx context.Context, p *models.Product) error {
-	return r.db.WithContext(ctx).Omit(clause.Associations).Save(p).Error
+func (r *MenuRepository) UpdateProduct(ctx context.Context, p *models.Product) error {
+	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Save(p).Error)
 }
 
-// DeleteProduct is a soft delete because models.Product has DeletedAt.
-func (r *MenuRepo) DeleteProduct(ctx context.Context, id uuid.UUID) error {
-	return r.db.WithContext(ctx).Delete(&models.Product{}, "id = ?", id).Error
+func (r *MenuRepository) DeleteProduct(ctx context.Context, id uuid.UUID) error {
+	res := r.db.WithContext(ctx).Delete(&models.Product{}, "id = ?", id)
+	if res.Error != nil {
+		return translate(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

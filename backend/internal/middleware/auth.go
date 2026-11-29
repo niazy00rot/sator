@@ -3,10 +3,23 @@ package middleware
 import (
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
+
+// tokenFromRequest returns the access token from the access_token cookie
+// first, falling back to an Authorization: Bearer header.
+func tokenFromRequest(c *gin.Context) string {
+	if tok, err := c.Cookie("access_token"); err == nil && tok != "" {
+		return tok
+	}
+	if h := c.GetHeader("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	}
+	return ""
+}
 
 func Authenticate() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -18,8 +31,8 @@ func Authenticate() gin.HandlerFunc {
 			return
 		}
 
-		tokenString, err := c.Cookie("access_token")
-		if err != nil {
+		tokenString := tokenFromRequest(c)
+		if tokenString == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"error": "Authentication required",
 			})

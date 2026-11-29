@@ -1,42 +1,36 @@
 package route
 
 import (
-	"github.com/gin-gonic/gin"
 	"sator.local/backend/internal/controller"
 	"sator.local/backend/internal/middleware"
+	"sator.local/backend/internal/service"
+
+	"github.com/gin-gonic/gin"
 )
 
-func RegisterRestaurantRouter(
-	router *gin.RouterGroup,
-	restaurantController *controller.RestaurantController,
-	authz middleware.PermissionChecker,
-) {
-	restaurants := router.Group("/restaurants")
-	{
-		// Public
-		restaurants.GET("", restaurantController.List)
-		restaurants.GET("/:id", restaurantController.Get)
+// RegisterRestaurantRoutes wires restaurant + restaurant-category endpoints.
+// authz is your authorization service (anything with HasPermission).
+func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantController, authz middleware.PermissionChecker) {
+	canCreate := middleware.RequirePermission(authz, service.PermRestaurantCreate)
+	isAdmin := middleware.RequirePermission(authz, service.PermRestaurantManageAny)
 
-		// Authenticated owner/admin
-		restaurants.GET("/me",
-			middleware.Authenticate(),
-			middleware.RequirePermission(authz, "restaurants.read"),
-			restaurantController.ListMine,
-		)
-		restaurants.POST("",
-			middleware.Authenticate(),
-			middleware.RequirePermission(authz, "restaurants.create"),
-			restaurantController.Create,
-		)
-		restaurants.PUT("/:id",
-			middleware.Authenticate(),
-			middleware.RequirePermission(authz, "restaurants.update"),
-			restaurantController.Update,
-		)
-		restaurants.DELETE("/:id",
-			middleware.Authenticate(),
-			middleware.RequirePermission(authz, "restaurants.delete"),
-			restaurantController.Delete,
-		)
+	pub := api.Group("", middleware.OptionalAuthenticate())
+	{
+		pub.GET("/restaurants", h.List)
+		pub.GET("/restaurants/:id", h.Get)
+		pub.GET("/restaurant-categories", h.ListCategories)
+	}
+
+	priv := api.Group("", middleware.Authenticate())
+	{
+		priv.GET("/restaurants/mine", h.ListMine)
+		priv.POST("/restaurants", canCreate, h.Create)
+		priv.PUT("/restaurants/:id", h.Update)
+		priv.DELETE("/restaurants/:id", h.Delete)
+		priv.PATCH("/restaurants/:id/open", h.SetOpen)
+		priv.PATCH("/restaurants/:id/status", isAdmin, h.UpdateStatus)
+
+		priv.POST("/restaurant-categories", isAdmin, h.CreateCategory)
+		priv.DELETE("/restaurant-categories/:id", isAdmin, h.DeleteCategory)
 	}
 }

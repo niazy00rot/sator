@@ -1,0 +1,39 @@
+package service
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"sator.local/backend/internal/repository"
+)
+
+var (
+	ErrNotFound     = errors.New("resource not found")
+	ErrForbidden    = errors.New("you do not have access to this resource")
+	ErrInvalidInput = errors.New("invalid input")
+	ErrConflict     = errors.New("conflict")
+)
+
+// Actor is the authenticated caller. IsAdmin is resolved from the role in the controller.
+type Actor struct {
+	UserID  uuid.UUID
+	IsAdmin bool
+}
+
+func mapRepoErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, repository.ErrNotFound):
+		return ErrNotFound
+	case errors.Is(err, repository.ErrUnknownCategory):
+		return fmt.Errorf("%w: one or more category_ids do not exist", ErrInvalidInput)
+	case errors.Is(err, repository.ErrDuplicate):
+		return fmt.Errorf("%w: a record with the same unique value already exists", ErrConflict)
+	case errors.Is(err, repository.ErrInUse):
+		return fmt.Errorf("%w: the record is still referenced by other data", ErrConflict)
+	}
+	return err
+}

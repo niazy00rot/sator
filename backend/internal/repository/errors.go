@@ -1,0 +1,35 @@
+package repository
+
+import (
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
+)
+
+var (
+	ErrNotFound        = errors.New("record not found")
+	ErrDuplicate       = errors.New("duplicate value")
+	ErrInUse           = errors.New("reference constraint violated")
+	ErrUnknownCategory = errors.New("unknown category id")
+)
+
+// translate converts GORM / Postgres errors into repository sentinel errors.
+func translate(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "23505":
+			return ErrDuplicate
+		case "23503":
+			return ErrInUse
+		}
+	}
+	return err
+}

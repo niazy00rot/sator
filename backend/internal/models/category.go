@@ -20,8 +20,9 @@ type Category struct {
 	SortOrder int  `gorm:"not null;default:0" json:"sort_order"`
 	IsActive  bool `gorm:"not null;default:true" json:"is_active"`
 
-	Products []Product `gorm:"foreignKey:CategoryID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"products"`
+	Products []Product `gorm:"foreignKey:CategoryID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"products,omitempty"`
 
 	CreatedAt time.Time `gorm:"not null" json:"created_at"`
 	UpdatedAt time.Time `gorm:"not null" json:"updated_at"`
 }
+
