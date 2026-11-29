@@ -364,6 +364,19 @@ func seedRestaurants(
 		categoryMap[name] = category
 	}
 
+	type productSeed struct {
+		Name                   string
+		Description            string
+		Price                  float64
+		PreparationTimeMinutes int
+	}
+
+	type menuCategorySeed struct {
+		Name        string
+		Description string
+		Products    []productSeed
+	}
+
 	type restaurantSeed struct {
 		Name        string
 		Description string
@@ -371,6 +384,7 @@ func seedRestaurants(
 		OwnerID     uuid.UUID
 		Street      string
 		Categories  []string
+		Menu        []menuCategorySeed
 	}
 
 	restaurants := []restaurantSeed{
@@ -381,6 +395,25 @@ func seedRestaurants(
 			OwnerID:     owner1.ID,
 			Street:      "Demo Street 1",
 			Categories:  []string{"Pizza", "Pasta"},
+			Menu: []menuCategorySeed{
+				{
+					Name:        "Pizzas",
+					Description: "Fresh pizzas prepared to order.",
+					Products: []productSeed{
+						{"Garden Margherita", "Tomato, mozzarella, basil, and olive oil.", 165, 20},
+						{"Smoky Chicken", "Grilled chicken, smoked cheese, and barbecue sauce.", 220, 25},
+						{"Roasted Veggie", "Roasted peppers, mushrooms, olives, and mozzarella.", 190, 22},
+					},
+				},
+				{
+					Name:        "Pasta",
+					Description: "Pasta tossed with freshly prepared sauces.",
+					Products: []productSeed{
+						{"Creamy Mushroom Penne", "Penne pasta, mushrooms, and a light cream sauce.", 175, 18},
+						{"Tomato Basil Rigatoni", "Rigatoni with slow-cooked tomato and fresh basil.", 160, 18},
+					},
+				},
+			},
 		},
 		{
 			Name:        "Italian Corner",
@@ -389,6 +422,25 @@ func seedRestaurants(
 			OwnerID:     owner1.ID,
 			Street:      "Demo Street 2",
 			Categories:  []string{"Pasta", "Pizza"},
+			Menu: []menuCategorySeed{
+				{
+					Name:        "Pasta",
+					Description: "Comforting pasta dishes with simple ingredients.",
+					Products: []productSeed{
+						{"Lemon Chicken Fettuccine", "Fettuccine, grilled chicken, and lemon cream.", 210, 22},
+						{"Spinach Ricotta Ravioli", "Ravioli filled with ricotta and spinach in tomato sauce.", 225, 24},
+						{"Garlic Mushroom Linguine", "Linguine with mushrooms, garlic, and parmesan.", 185, 20},
+					},
+				},
+				{
+					Name:        "Pizzas",
+					Description: "Oven-baked pizzas with classic toppings.",
+					Products: []productSeed{
+						{"Four Cheese Pizza", "Mozzarella, parmesan, cheddar, and blue cheese.", 230, 24},
+						{"Olive Garden Pizza", "Olives, peppers, mushrooms, and mozzarella.", 195, 22},
+					},
+				},
+			},
 		},
 		{
 			Name:        "Burger Station",
@@ -397,6 +449,15 @@ func seedRestaurants(
 			OwnerID:     owner1.ID,
 			Street:      "Demo Street 3",
 			Categories:  []string{"Burger"},
+			Menu: []menuCategorySeed{{
+				Name:        "Burgers",
+				Description: "Burgers served hot with your choice of toppings.",
+				Products: []productSeed{
+					{"Classic Stack", "Beef patty, cheddar, lettuce, tomato, and house sauce.", 185, 16},
+					{"Crispy Chicken Burger", "Crispy chicken, pickles, lettuce, and herb mayo.", 165, 15},
+					{"Mushroom Swiss Burger", "Beef patty, sauteed mushrooms, and Swiss cheese.", 205, 18},
+				},
+			}},
 		},
 		{
 			Name:        "Grill Master",
@@ -405,6 +466,15 @@ func seedRestaurants(
 			OwnerID:     owner2.ID,
 			Street:      "Demo Street 4",
 			Categories:  []string{"Grills"},
+			Menu: []menuCategorySeed{{
+				Name:        "From the Grill",
+				Description: "Seasoned and grilled over an open flame.",
+				Products: []productSeed{
+					{"Charcoal Chicken Plate", "Grilled chicken with rice and garlic sauce.", 245, 30},
+					{"Kofta Skewers", "Grilled kofta skewers with salad and flatbread.", 230, 25},
+					{"Mixed Grill", "Chicken, kofta, and grilled vegetables served together.", 320, 35},
+				},
+			}},
 		},
 		{
 			Name:        "Ocean Basket",
@@ -413,6 +483,15 @@ func seedRestaurants(
 			OwnerID:     owner2.ID,
 			Street:      "Demo Street 5",
 			Categories:  []string{"Seafood"},
+			Menu: []menuCategorySeed{{
+				Name:        "Seafood",
+				Description: "Seafood prepared fresh and served with house sides.",
+				Products: []productSeed{
+					{"Lemon Herb Fish", "Grilled white fish with lemon herbs and rice.", 285, 28},
+					{"Crispy Fish Sandwich", "Crispy fish fillet, slaw, and tartar sauce.", 195, 20},
+					{"Garlic Shrimp Bowl", "Sauteed shrimp with garlic rice and greens.", 275, 24},
+				},
+			}},
 		},
 		{
 			Name:        "Sweet Heaven",
@@ -421,6 +500,15 @@ func seedRestaurants(
 			OwnerID:     owner2.ID,
 			Street:      "Demo Street 6",
 			Categories:  []string{"Desserts"},
+			Menu: []menuCategorySeed{{
+				Name:        "Desserts",
+				Description: "A little something sweet for any time of day.",
+				Products: []productSeed{
+					{"Chocolate Fudge Slice", "Rich chocolate cake with smooth fudge icing.", 110, 5},
+					{"Pistachio Cheesecake", "Creamy cheesecake finished with pistachio crumbs.", 135, 5},
+					{"Strawberry Cream Cup", "Fresh strawberries layered with vanilla cream.", 95, 5},
+				},
+			}},
 		},
 	}
 
@@ -472,6 +560,46 @@ func seedRestaurants(
 					seed.Name,
 					err,
 				)
+			}
+		}
+
+		for categoryIndex, menuSeed := range seed.Menu {
+			categoryDescription := menuSeed.Description
+			menuCategory := models.Category{
+				RestaurantID: restaurant.ID,
+				Name:         menuSeed.Name,
+				Description:  &categoryDescription,
+				SortOrder:    categoryIndex,
+				IsActive:     true,
+			}
+			if err := tx.Create(&menuCategory).Error; err != nil {
+				return fmt.Errorf(
+					"create menu category %s for %s: %w",
+					menuSeed.Name,
+					seed.Name,
+					err,
+				)
+			}
+
+			for _, productSeed := range menuSeed.Products {
+				productDescription := productSeed.Description
+				product := models.Product{
+					RestaurantID:           restaurant.ID,
+					CategoryID:             menuCategory.ID,
+					Name:                   productSeed.Name,
+					Description:            &productDescription,
+					Price:                  productSeed.Price,
+					PreparationTimeMinutes: productSeed.PreparationTimeMinutes,
+					IsAvailable:            true,
+				}
+				if err := tx.Create(&product).Error; err != nil {
+					return fmt.Errorf(
+						"create product %s for %s: %w",
+						productSeed.Name,
+						seed.Name,
+						err,
+					)
+				}
 			}
 		}
 	}

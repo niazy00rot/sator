@@ -81,8 +81,11 @@ func (r *RestaurantRepository) List(ctx context.Context, f RestaurantFilter) ([]
 		return nil, 0, translate(err)
 	}
 	var items []models.Restaurant
-	err := q.Preload("RestaurantCategories").
-		Order("created_at DESC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+	query := q.Preload("RestaurantCategories").Order("created_at DESC")
+	if f.Limit > 0 {
+		query = query.Offset(f.Offset).Limit(f.Limit)
+	}
+	err := query.Find(&items).Error
 	return items, total, translate(err)
 }
 

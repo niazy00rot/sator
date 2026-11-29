@@ -79,9 +79,14 @@ func (s *RestaurantService) GetByID(ctx context.Context, id uuid.UUID, actor *Ac
 }
 
 func (s *RestaurantService) List(ctx context.Context, q dto.RestaurantListQuery, actor *Actor) ([]models.Restaurant, int64, error) {
+	offset, limit := q.Offset(), q.PageSize
+	if q.All {
+		offset, limit = 0, 0
+	}
+
 	f := repository.RestaurantFilter{
 		City: q.City, Area: q.Area, Query: q.Q, IsOpen: q.IsOpen,
-		Offset: q.Offset(), Limit: q.PageSize,
+		Offset: offset, Limit: limit,
 	}
 	if q.CategoryID != "" {
 		id, err := uuid.Parse(q.CategoryID)

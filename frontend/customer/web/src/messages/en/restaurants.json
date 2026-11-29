@@ -9,5 +9,8 @@
   "closed": "Closed now",
   "noDescription": "No description is available for this restaurant.",
   "noRestaurants": "No restaurants are currently available in this category.",
-  "loadError": "Restaurants could not be loaded right now. Please try again later."
+  "loadError": "Restaurants could not be loaded right now. Please try again later.",
+  "menu": "Menu",
+  "noProducts": "This restaurant has no available products right now.",
+  "menuLoadError": "The restaurant menu could not be loaded right now. Please try again later."
 }

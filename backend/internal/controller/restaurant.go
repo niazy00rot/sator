@@ -34,9 +34,16 @@ func (h *RestaurantController) List(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
+	pageSize := q.PageSize
+	if q.All {
+		q.Page = 1
+		pageSize = len(items)
+	}
 	c.JSON(http.StatusOK, dto.PageResponse[dto.RestaurantResponse]{
-		Items: dto.NewRestaurantResponses(items, actor != nil && actor.IsAdmin),
-		Page:  q.Page, PageSize: q.PageSize, Total: total,
+		Items:    dto.NewRestaurantResponses(items, actor != nil && actor.IsAdmin),
+		Page:     q.Page,
+		PageSize: pageSize,
+		Total:    total,
 	})
 }
 

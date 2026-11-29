@@ -27,81 +27,11 @@ type Restaurant = {
   categories?: { name: string }[];
 };
 
-type RestaurantListResponse = {
-  items: Restaurant[];
-  total: number;
-};
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isRestaurant(value: unknown): value is Restaurant {
-  if (!isRecord(value)) return false;
-
-  return (
-    typeof value.id === "string" &&
-    typeof value.name === "string" &&
-    (typeof value.description === "string" || value.description === null) &&
-    (typeof value.logo_url === "string" || value.logo_url === null) &&
-    (typeof value.cover_image_url === "string" ||
-      value.cover_image_url === null) &&
-    typeof value.is_open === "boolean" &&
-    typeof value.city === "string" &&
-    typeof value.area === "string" &&
-    (value.categories === undefined ||
-      (Array.isArray(value.categories) &&
-        value.categories.every(
-          (category) => isRecord(category) && typeof category.name === "string",
-        )))
-  );
-}
-
-function isRestaurantListResponse(
-  value: unknown,
-): value is RestaurantListResponse {
-  return (
-    isRecord(value) &&
-    Array.isArray(value.items) &&
-    value.items.every(isRestaurant) &&
-    typeof value.total === "number"
-  );
-}
-
-async function fetchRestaurantPage(apiBaseUrl: string, page: number): Promise<RestaurantListResponse> {
-  const url = new URL("/api/restaurants", apiBaseUrl);
-  url.searchParams.set("page", String(page));
-  url.searchParams.set("page_size", "100");
-
-  const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error(`Restaurant API returned HTTP ${response.status}`);
-  }
-
-  const payload: unknown = await response.json();
-  if (!isRestaurantListResponse(payload)) {
-    throw new Error("Restaurant API returned an invalid response");
-  }
-
-  return payload;
-}
-
 async function fetchRestaurants(): Promise<Restaurant[]> {
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-  if (!apiBaseUrl) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
+  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/restaurants`);
 
-  const firstPage = await fetchRestaurantPage(apiBaseUrl, 1);
-  const restaurants = [...firstPage.items];
-  const pageCount = Math.ceil(firstPage.total / 100);
-
-  for (let page = 2; page <= pageCount; page += 1) {
-    const result = await fetchRestaurantPage(apiBaseUrl, page);
-    restaurants.push(...result.items);
-  }
-
-  return restaurants;
+  const payload: { items: Restaurant[] } = await response.json();
+  return payload.items;
 }
 
 function normalizeCategoryName(name: string): string {
@@ -227,15 +157,16 @@ export default async function RestaurantsPage({
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
             {visibleRestaurants.map((restaurant) => (
-              <article
+              <Link
                 key={restaurant.id}
-                className="overflow-hidden rounded-3xl border border-[var(--foreground)]/8 bg-[var(--background)] shadow-[0_12px_35px_rgba(36,32,28,.06)]"
+                href={`/restaurants/${restaurant.id}/menu`}
+                className="block overflow-hidden rounded-3xl border border-[var(--foreground)]/8 bg-[var(--background)] shadow-[0_12px_35px_rgba(36,32,28,.06)] transition hover:-translate-y-1 hover:shadow-[0_16px_40px_rgba(36,32,28,.1)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--primary-color)]"
               >
                 <div className="relative h-48 bg-[var(--surface-color)] sm:h-56">
                   {restaurant.cover_image_url ? (
                     <Image
                       src={restaurant.cover_image_url}
-                      alt=""
+                      alt={restaurant.name}
                       fill
                       unoptimized
                       sizes="(max-width: 768px) 100vw, 50vw"
@@ -254,7 +185,7 @@ export default async function RestaurantsPage({
                     {restaurant.logo_url ? (
                       <Image
                         src={restaurant.logo_url}
-                        alt=""
+                        alt={restaurant.name}
                         fill
                         unoptimized
                         sizes="76px"
@@ -276,7 +207,7 @@ export default async function RestaurantsPage({
                     </p>
                   </div>
                 </div>
-              </article>
+              </Link>
             ))}
           </div>
         )}

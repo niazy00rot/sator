@@ -55,6 +55,7 @@ type UpdateRestaurantStatusRequest struct {
 
 type RestaurantListQuery struct {
 	Pagination
+	All        bool   `form:"all"`
 	City       string `form:"city"`
 	Area       string `form:"area"`
 	Q          string `form:"q"`
