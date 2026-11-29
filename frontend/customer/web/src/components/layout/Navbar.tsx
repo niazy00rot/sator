@@ -42,7 +42,6 @@ export default function Navbar() {
   const navItems = [
     { href: "/", label: t("home") },
     { href: "/restaurants", label: t("restaurants") },
-    { href: "/offers", label: t("offers") },
   ];
 
   return (
