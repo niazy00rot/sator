@@ -1,23 +1,16 @@
 import Image from "next/image";
 import { getTranslations } from "next-intl/server";
-import {
-  MdFastfood,
-  MdIcecream,
-  MdLocalPizza,
-  MdOutdoorGrill,
-  MdRestaurant,
-  MdSetMeal,
-} from "react-icons/md";
+import { MdFastfood, MdIcecream, MdLocalPizza, MdOutdoorGrill, MdRestaurant, MdSetMeal } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
 
 const restaurantCategories = [
-  { key: "burgers", Icon: MdFastfood },
-  { key: "pizza", Icon: MdLocalPizza },
-  { key: "pasta", Icon: MdRestaurant },
-  { key: "grills", Icon: MdOutdoorGrill },
-  { key: "seafood", Icon: MdSetMeal },
-  { key: "desserts", Icon: MdIcecream },
+  { key: "burgers", categoryNames: ["burger"], Icon: MdFastfood },
+  { key: "pizza", categoryNames: ["pizza"], Icon: MdLocalPizza },
+  { key: "pasta", categoryNames: ["pasta"], Icon: MdRestaurant },
+  { key: "grills", categoryNames: ["grills"], Icon: MdOutdoorGrill },
+  { key: "seafood", categoryNames: ["seafood"], Icon: MdSetMeal },
+  { key: "desserts", categoryNames: ["desserts"], Icon: MdIcecream },
 ] as const;
 
 export const instant = false;
@@ -35,8 +28,8 @@ type Restaurant = {
 };
 
 type RestaurantListResponse = {
-  data: Restaurant[];
-  pagination: { total: number };
+  items: Restaurant[];
+  total: number;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -69,17 +62,13 @@ function isRestaurantListResponse(
 ): value is RestaurantListResponse {
   return (
     isRecord(value) &&
-    Array.isArray(value.data) &&
-    value.data.every(isRestaurant) &&
-    isRecord(value.pagination) &&
-    typeof value.pagination.total === "number"
+    Array.isArray(value.items) &&
+    value.items.every(isRestaurant) &&
+    typeof value.total === "number"
   );
 }
 
-async function fetchRestaurantPage(
-  apiBaseUrl: string,
-  page: number,
-): Promise<RestaurantListResponse> {
+async function fetchRestaurantPage(apiBaseUrl: string, page: number): Promise<RestaurantListResponse> {
   const url = new URL("/api/restaurants", apiBaseUrl);
   url.searchParams.set("page", String(page));
   url.searchParams.set("page_size", "100");
@@ -104,12 +93,12 @@ async function fetchRestaurants(): Promise<Restaurant[]> {
   }
 
   const firstPage = await fetchRestaurantPage(apiBaseUrl, 1);
-  const restaurants = [...firstPage.data];
-  const pageCount = Math.ceil(firstPage.pagination.total / 100);
+  const restaurants = [...firstPage.items];
+  const pageCount = Math.ceil(firstPage.total / 100);
 
   for (let page = 2; page <= pageCount; page += 1) {
     const result = await fetchRestaurantPage(apiBaseUrl, page);
-    restaurants.push(...result.data);
+    restaurants.push(...result.items);
   }
 
   return restaurants;
@@ -123,9 +112,14 @@ function belongsToCategory(
   restaurant: Restaurant,
   categoryKey: (typeof restaurantCategories)[number]["key"],
 ): boolean {
+  const category = restaurantCategories.find(({ key }) => key === categoryKey);
+  if (!category) return false;
+
   return (
     restaurant.categories?.some(({ name }) =>
-      normalizeCategoryName(name) === normalizeCategoryName(categoryKey),
+      category.categoryNames.some(
+        (categoryName) => normalizeCategoryName(name) === categoryName,
+      ),
     ) ?? false
   );
 }
