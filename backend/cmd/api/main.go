@@ -28,17 +28,25 @@ func main() {
 	authzRepo := repository.NewAuthorizationRepository(db)
 	restaurantRepo := repository.NewRestaurantRepository(db)
 	menuRepo := repository.NewMenuRepository(db)
+	cartRepo := repository.NewCartRepository(db)
+	orderRepo := repository.NewOrderRepository(db)
 
 	// Services
 	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, roleRepo)
 	authzSvc := service.NewAuthorizationService(authzRepo)
 	restaurantSvc := service.NewRestaurantService(restaurantRepo)
 	menuSvc := service.NewMenuService(restaurantRepo, menuRepo)
+	cartSvc := service.NewCartService(cartRepo, menuRepo, restaurantRepo, orderRepo)
+	orderSvc := service.NewOrderService(orderRepo, menuRepo, restaurantRepo)
+	deliverySvc := service.NewDeliveryService(orderRepo)
 
 	// Controllers
 	authCtrl := controller.NewAuthController(authSvc)
 	restaurantCtrl := controller.NewRestaurantController(restaurantSvc, authzSvc)
 	menuCtrl := controller.NewMenuController(menuSvc, authzSvc)
+	cartCtrl := controller.NewCartController(cartSvc, authzSvc)
+	orderCtrl := controller.NewOrderController(orderSvc, authzSvc)
+	deliveryCtrl := controller.NewDeliveryController(deliverySvc, authzSvc)
 
 	router := gin.Default()
 	router.Use(middleware.CORS())
@@ -54,6 +62,9 @@ func main() {
 	route.RegisterAuthRouter(api, authCtrl)
 	route.RegisterRestaurantRoutes(api, restaurantCtrl, authzSvc)
 	route.RegisterMenuRoutes(api, menuCtrl)
+	route.RegisterCartRoutes(api, cartCtrl, authzSvc)
+	route.RegisterOrderRoutes(api, orderCtrl, authzSvc)
+	route.RegisterDeliveryRoutes(api, deliveryCtrl, authzSvc)
 
 	port := os.Getenv("PORT")
 	if port == "" {

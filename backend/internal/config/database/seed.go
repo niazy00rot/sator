@@ -97,6 +97,10 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 		{Name: "product.delete", Description: "Delete products"},
 		{Name: "product.update_availability", Description: "Change product availability"},
 
+		// Cart - Customer
+		{Name: "cart.read_own", Description: "View personal cart"},
+		{Name: "cart.update_own", Description: "Update personal cart"},
+
 		// Orders - Customer
 		{Name: "order.create", Description: "Create orders"},
 		{Name: "order.read_own", Description: "View personal orders"},
@@ -165,6 +169,8 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 			"restaurant_category.read",
 			"menu_category.read",
 			"product.read",
+			"cart.read_own",
+			"cart.update_own",
 			"order.create",
 			"order.read_own",
 			"order.cancel_own",

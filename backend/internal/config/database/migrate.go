@@ -45,6 +45,12 @@ func Migrate(db *gorm.DB) error {
 
             &models.Category{},
             &models.Product{},
+
+            &models.Cart{},
+            &models.CartItem{},
+            &models.Order{},
+            &models.OrderItem{},
+            &models.Delivery{},
         ); err != nil {
             return fmt.Errorf("migration failed: %w", err)
         }
