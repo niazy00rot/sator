@@ -6,9 +6,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// Delivery is the courier leg of one order. One delivery per order in v1.
-// It is created (status "pending") together with the order and tracks the
-// assignment and the driver's progress separately from the order status.
 type Delivery struct {
 	ID            uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	OrderID       uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex" json:"order_id"`
@@ -22,7 +19,6 @@ type Delivery struct {
 	PickedUpAt  *time.Time `json:"picked_up_at"`
 	DeliveredAt *time.Time `json:"delivered_at"`
 
-	// Current driver location, updated by the delivery man.
 	CurrentLatitude  *float64 `gorm:"type:numeric(10,7)" json:"current_latitude"`
 	CurrentLongitude *float64 `gorm:"type:numeric(10,7)" json:"current_longitude"`
 

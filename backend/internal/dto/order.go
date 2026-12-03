@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// ---------- cart requests ----------
 
 type AddCartItemRequest struct {
 	ProductID uuid.UUID `json:"product_id" binding:"required"`
@@ -21,10 +20,7 @@ type UpdateCartItemRequest struct {
 	Note     *string `json:"note"`
 }
 
-// ---------- checkout / order requests ----------
 
-// deliveryAddress is embedded in CheckoutRequest and CreateOrderRequest:
-// the address is snapshotted onto the order at creation time.
 type deliveryAddress struct {
 	DeliveryCity           string   `json:"delivery_city" binding:"required,max=100"`
 	DeliveryArea           string   `json:"delivery_area" binding:"required,max=100"`
@@ -65,7 +61,6 @@ type AssignDeliveryRequest struct {
 	DeliveryManID uuid.UUID `json:"delivery_man_id" binding:"required"`
 }
 
-// ---------- delivery requests ----------
 
 type UpdateDeliveryStatusRequest struct {
 	Status string `json:"status" binding:"required,oneof=assigned picked_up on_the_way delivered cancelled"`
@@ -81,7 +76,6 @@ type OrderListQuery struct {
 	Status string `form:"status"`
 }
 
-// ---------- cart responses ----------
 
 type CartItemResponse struct {
 	ID          uuid.UUID `json:"id"`
@@ -134,7 +128,6 @@ func NewCartResponse(cart *models.Cart) CartResponse {
 	return res
 }
 
-// ---------- order responses ----------
 
 type OrderItemResponse struct {
 	ID          uuid.UUID `json:"id"`
@@ -208,7 +201,6 @@ func NewOrderResponses(list []models.Order) []OrderResponse {
 	return out
 }
 
-// ---------- delivery responses ----------
 
 type DeliveryResponse struct {
 	ID               uuid.UUID  `json:"id"`

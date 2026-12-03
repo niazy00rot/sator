@@ -21,7 +21,6 @@ const (
 	DeliveryStatusCancelled = "cancelled"
 )
 
-// deliveryTransitions lists the only legal next statuses for each delivery status.
 var deliveryTransitions = map[string][]string{
 	DeliveryStatusPending:   {DeliveryStatusAssigned, DeliveryStatusCancelled},
 	DeliveryStatusAssigned:  {DeliveryStatusPickedUp, DeliveryStatusCancelled},
@@ -56,7 +55,6 @@ func (s *DeliveryService) get(ctx context.Context, id uuid.UUID) (*models.Delive
 	return d, nil
 }
 
-// canViewDelivery: admin, the assigned delivery man, or the restaurant owner.
 func canViewDelivery(actor *Actor, d *models.Delivery) bool {
 	if actor == nil {
 		return false
@@ -86,9 +84,6 @@ func (s *DeliveryService) ListAssigned(ctx context.Context, actor Actor, p dto.P
 	return items, total, mapRepoErr(err)
 }
 
-// UpdateStatus moves the delivery along its flow. Only the assigned delivery
-// man (or an admin) may do it. Picking up / delivering a delivery moves the
-// order status with it, in one transaction.
 func (s *DeliveryService) UpdateStatus(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateDeliveryStatusRequest) (*models.Delivery, error) {
 	d, err := s.get(ctx, id)
 	if err != nil {
@@ -98,7 +93,6 @@ func (s *DeliveryService) UpdateStatus(ctx context.Context, id uuid.UUID, actor 
 	if !actor.IsAdmin && !isAssignedDriver {
 		return nil, ErrForbidden
 	}
-	// Assignment is not done here: it goes through POST /orders/:id/assign-delivery.
 	if req.Status == DeliveryStatusAssigned {
 		return nil, fmt.Errorf("%w: assign a delivery man through the order assignment endpoint", ErrInvalidInput)
 	}
@@ -126,8 +120,6 @@ func (s *DeliveryService) UpdateStatus(ctx context.Context, id uuid.UUID, actor 
 	return s.get(ctx, id)
 }
 
-// UpdateLocation records the driver's current position. Only the assigned
-// delivery man may do it, and only while the delivery is in progress.
 func (s *DeliveryService) UpdateLocation(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateDeliveryLocationRequest) (*models.Delivery, error) {
 	d, err := s.get(ctx, id)
 	if err != nil {

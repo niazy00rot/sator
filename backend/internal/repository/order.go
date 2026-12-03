@@ -23,9 +23,6 @@ type OrderRepository struct{ db *gorm.DB }
 
 func NewOrderRepository(db *gorm.DB) *OrderRepository { return &OrderRepository{db: db} }
 
-// CreateOrder creates the order, its items and its pending delivery row in
-// one transaction. The order's Items/Delivery associations are not saved
-// through GORM associations; the rows are created explicitly.
 func (r *OrderRepository) CreateOrder(ctx context.Context, order *models.Order, items []models.OrderItem) error {
 	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Omit(clause.Associations).Create(order).Error; err != nil {
@@ -47,9 +44,6 @@ func (r *OrderRepository) CreateOrder(ctx context.Context, order *models.Order, 
 	}))
 }
 
-// Checkout creates the order (as CreateOrder) and deletes the cart in the
-// same transaction, so an order is never created without clearing the cart
-// and a cart is never cleared without an order.
 func (r *OrderRepository) Checkout(ctx context.Context, cartID uuid.UUID, order *models.Order, items []models.OrderItem) error {
 	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Omit(clause.Associations).Create(order).Error; err != nil {
@@ -112,13 +106,10 @@ func (r *OrderRepository) ListOrders(ctx context.Context, f OrderFilter) ([]mode
 	return items, total, translate(err)
 }
 
-// UpdateOrder saves the order row only (items are immutable).
 func (r *OrderRepository) UpdateOrder(ctx context.Context, order *models.Order) error {
 	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Save(order).Error)
 }
 
-// UpdateOrderWithDelivery saves the order and its delivery row in one
-// transaction (used for cancel and assign, where both rows change together).
 func (r *OrderRepository) UpdateOrderWithDelivery(ctx context.Context, order *models.Order, delivery *models.Delivery) error {
 	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Omit(clause.Associations).Save(order).Error; err != nil {
@@ -131,8 +122,6 @@ func (r *OrderRepository) UpdateOrderWithDelivery(ctx context.Context, order *mo
 	}))
 }
 
-// UpdateDeliveryWithOrder saves the delivery row and its order row in one
-// transaction (used when a delivery status change moves the order status).
 func (r *OrderRepository) UpdateDeliveryWithOrder(ctx context.Context, delivery *models.Delivery, order *models.Order) error {
 	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Omit(clause.Associations).Save(delivery).Error; err != nil {
@@ -177,8 +166,6 @@ func (r *OrderRepository) ListAssignedDeliveries(ctx context.Context, deliveryMa
 	return items, total, translate(err)
 }
 
-// FindUserWithRole loads a user together with its role (needed to verify a
-// user really is a delivery man before assigning them an order).
 func (r *OrderRepository) FindUserWithRole(ctx context.Context, id uuid.UUID) (*models.User, error) {
 	var user models.User
 	err := r.db.WithContext(ctx).Preload("Role").First(&user, "id = ?", id).Error

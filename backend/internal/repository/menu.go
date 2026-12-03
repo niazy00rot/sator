@@ -23,7 +23,6 @@ type MenuRepository struct{ db *gorm.DB }
 
 func NewMenuRepository(db *gorm.DB) *MenuRepository { return &MenuRepository{db: db} }
 
-// ---------- menu categories ----------
 
 func (r *MenuRepository) CreateCategory(ctx context.Context, c *models.Category) error {
 	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Create(c).Error)
@@ -71,7 +70,6 @@ func (r *MenuRepository) CountProductsInCategory(ctx context.Context, categoryID
 	return n, translate(err)
 }
 
-// ---------- products ----------
 
 func (r *MenuRepository) CreateProduct(ctx context.Context, p *models.Product) error {
 	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Create(p).Error)

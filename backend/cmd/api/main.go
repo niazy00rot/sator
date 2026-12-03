@@ -21,7 +21,6 @@ func main() {
 		log.Fatal("Failed to connect to the database: ", err)
 	}
 
-	// Repositories
 	userRepo := repository.NewUserRepo(db)
 	refreshTokenRepo := repository.NewRefreshTokenRepo(db)
 	roleRepo := repository.NewRoleRepo(db)
@@ -31,7 +30,6 @@ func main() {
 	cartRepo := repository.NewCartRepository(db)
 	orderRepo := repository.NewOrderRepository(db)
 
-	// Services
 	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, roleRepo)
 	authzSvc := service.NewAuthorizationService(authzRepo)
 	restaurantSvc := service.NewRestaurantService(restaurantRepo)
@@ -40,7 +38,6 @@ func main() {
 	orderSvc := service.NewOrderService(orderRepo, menuRepo, restaurantRepo)
 	deliverySvc := service.NewDeliveryService(orderRepo)
 
-	// Controllers
 	authCtrl := controller.NewAuthController(authSvc)
 	restaurantCtrl := controller.NewRestaurantController(restaurantSvc, authzSvc)
 	menuCtrl := controller.NewMenuController(menuSvc, authzSvc)

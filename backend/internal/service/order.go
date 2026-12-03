@@ -27,7 +27,6 @@ const (
 	PaymentStatusRefunded = "refunded"
 )
 
-// orderTransitions lists the only legal next statuses for each order status.
 var orderTransitions = map[string][]string{
 	OrderStatusPending:   {OrderStatusConfirmed, OrderStatusCancelled},
 	OrderStatusConfirmed: {OrderStatusPreparing, OrderStatusCancelled},
@@ -38,8 +37,6 @@ var orderTransitions = map[string][]string{
 	OrderStatusCancelled: {},
 }
 
-// orderStatusTargetsByRole lists which target statuses each caller may set.
-// Admin may set any legal transition; owners and drivers are narrower.
 var orderStatusTargetsByRole = map[string][]string{
 	"admin":      {OrderStatusConfirmed, OrderStatusPreparing, OrderStatusReady, OrderStatusPickedUp, OrderStatusDelivered, OrderStatusCancelled},
 	"restaurant": {OrderStatusConfirmed, OrderStatusPreparing, OrderStatusReady, OrderStatusCancelled},
@@ -73,8 +70,6 @@ func (s *OrderService) get(ctx context.Context, id uuid.UUID) (*models.Order, er
 	return o, nil
 }
 
-// canViewOrder: admin, the customer, the restaurant owner, or the assigned
-// delivery man. Anyone else is forbidden.
 func canViewOrder(actor *Actor, o *models.Order) bool {
 	if actor == nil {
 		return false
@@ -91,13 +86,10 @@ func canViewOrder(actor *Actor, o *models.Order) bool {
 	return o.DeliveryManID != nil && *o.DeliveryManID == actor.UserID
 }
 
-// CreateOrder places an order directly from the given items, without a cart.
-// All items must belong to the same approved, open restaurant.
 func (s *OrderService) CreateOrder(ctx context.Context, actor Actor, req dto.CreateOrderRequest) (*models.Order, error) {
 	if len(req.Items) == 0 {
 		return nil, fmt.Errorf("%w: order must have at least one item", ErrInvalidInput)
 	}
-	// All items must be from one restaurant.
 	first, err := s.menu.FindProductByID(ctx, req.Items[0].ProductID)
 	if err != nil {
 		return nil, mapRepoErr(err)
@@ -181,9 +173,6 @@ func (s *OrderService) ListAll(ctx context.Context, actor Actor, q dto.OrderList
 	return items, total, mapRepoErr(err)
 }
 
-// UpdateStatus moves the order along the flow in schema §3. Which target
-// statuses a caller may set depends on who they are: the restaurant owner,
-// the assigned delivery man, or an admin.
 func (s *OrderService) UpdateStatus(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateOrderStatusRequest) (*models.Order, error) {
 	o, err := s.get(ctx, id)
 	if err != nil {
@@ -225,9 +214,6 @@ func (s *OrderService) UpdateStatus(ctx context.Context, id uuid.UUID, actor Act
 	return s.get(ctx, id)
 }
 
-// Cancel lets the customer, the restaurant owner, or an admin cancel an
-// order that is still pending or confirmed. The delivery row is cancelled
-// together with the order, in one transaction.
 func (s *OrderService) Cancel(ctx context.Context, id uuid.UUID, actor Actor, req dto.CancelOrderRequest) (*models.Order, error) {
 	o, err := s.get(ctx, id)
 	if err != nil {
@@ -256,8 +242,6 @@ func (s *OrderService) Cancel(ctx context.Context, id uuid.UUID, actor Actor, re
 	return s.get(ctx, id)
 }
 
-// AssignDelivery manually assigns a delivery man to a ready order.
-// Only an admin or the restaurant owner may assign.
 func (s *OrderService) AssignDelivery(ctx context.Context, id uuid.UUID, actor Actor, req dto.AssignDeliveryRequest) (*models.Order, error) {
 	o, err := s.get(ctx, id)
 	if err != nil {

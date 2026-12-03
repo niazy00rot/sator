@@ -9,8 +9,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// tokenFromRequest returns the access token from the access_token cookie
-// first, falling back to an Authorization: Bearer header.
 func tokenFromRequest(c *gin.Context) string {
 	if tok, err := c.Cookie("access_token"); err == nil && tok != "" {
 		return tok
@@ -68,9 +66,3 @@ func Authenticate() gin.HandlerFunc {
 		c.Next()
 	}
 }
-
-// func Authorization() gin.HandlerFun{
-// 	return func(){
-
-// 	}
-// }

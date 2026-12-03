@@ -18,7 +18,6 @@ func NewMenuController(svc *service.MenuService, authz PermissionChecker) *MenuC
 	return &MenuController{actorResolver: actorResolver{authz: authz}, svc: svc}
 }
 
-// ---------- menu categories ----------
 
 func (h *MenuController) GetMenu(c *gin.Context) {
 	rid, ok := uuidParam(c, "id")
@@ -114,7 +113,6 @@ func (h *MenuController) DeleteCategory(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// ---------- products ----------
 
 func (h *MenuController) ListProducts(c *gin.Context) {
 	rid, ok := uuidParam(c, "id")

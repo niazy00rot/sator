@@ -89,7 +89,6 @@ func (r *RestaurantRepository) List(ctx context.Context, f RestaurantFilter) ([]
 	return items, total, translate(err)
 }
 
-// Update saves the restaurant. categoryIDs == nil leaves categories untouched; empty slice clears them.
 func (r *RestaurantRepository) Update(ctx context.Context, rest *models.Restaurant, categoryIDs []uuid.UUID) error {
 	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Omit(clause.Associations).Save(rest).Error; err != nil {
@@ -134,7 +133,6 @@ func syncCategories(tx *gorm.DB, rest *models.Restaurant, ids []uuid.UUID) error
 	return tx.Model(rest).Association("RestaurantCategories").Replace(cats)
 }
 
-// ---------- restaurant categories (cuisines / types) ----------
 
 func (r *RestaurantRepository) ListCategories(ctx context.Context) ([]models.RestaurantCategory, error) {
 	var cats []models.RestaurantCategory

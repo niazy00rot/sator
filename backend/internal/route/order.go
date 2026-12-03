@@ -8,11 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterOrderRoutes wires the order endpoints. All are behind Authenticate().
-// UpdateStatus / Cancel / AssignDelivery intentionally have no single
-// RequirePermission: which permission applies depends on who the caller is
-// (restaurant owner, assigned delivery man, or admin), so the service
-// authorizes those calls per role instead.
 func RegisterOrderRoutes(api *gin.RouterGroup, h *controller.OrderController, authz middleware.PermissionChecker) {
 	createOrder := middleware.RequirePermission(authz, service.PermOrderCreate)
 	readOwn := middleware.RequirePermission(authz, service.PermOrderReadOwn)

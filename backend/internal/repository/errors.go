@@ -14,7 +14,6 @@ var (
 	ErrUnknownCategory = errors.New("unknown category id")
 )
 
-// translate converts GORM / Postgres errors into repository sentinel errors.
 func translate(err error) error {
 	if err == nil {
 		return nil

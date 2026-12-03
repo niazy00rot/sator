@@ -12,8 +12,6 @@ import (
 
 const defaultSeedPassword = "SatorTest123!"
 
-// Seed inserts all default data into the database.
-// It runs inside a transaction, so partial seed data is rolled back on error.
 func Seed(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		roleMap, err := seedAuthorization(tx)
@@ -34,9 +32,6 @@ func Seed(db *gorm.DB) error {
 	})
 }
 
-// ======================================================
-// AUTHORIZATION SEED
-// ======================================================
 
 func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 	roles := []models.Role{
@@ -69,80 +64,64 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 	}
 
 	permissions := []models.Permission{
-		// Profile
 		{Name: "profile.read", Description: "View personal profile"},
 		{Name: "profile.update", Description: "Update personal profile"},
 
-		// Restaurant
 		{Name: "restaurant.read", Description: "View restaurants"},
 		{Name: "restaurant.create", Description: "Create restaurants"},
 		{Name: "restaurant.update_own", Description: "Update own restaurant"},
 		{Name: "restaurant.delete_own", Description: "Delete own restaurant"},
 		{Name: "restaurant.update_status_own", Description: "Open or close own restaurant"},
 
-		// Restaurant Categories
 		{Name: "restaurant_category.read", Description: "View restaurant categories"},
 		{Name: "restaurant_category.manage", Description: "Manage restaurant categories"},
 
-		// Menu Categories
 		{Name: "menu_category.read", Description: "View menu categories"},
 		{Name: "menu_category.create", Description: "Create menu categories"},
 		{Name: "menu_category.update", Description: "Update menu categories"},
 		{Name: "menu_category.delete", Description: "Delete menu categories"},
 
-		// Products
 		{Name: "product.read", Description: "View products"},
 		{Name: "product.create", Description: "Create products"},
 		{Name: "product.update", Description: "Update products"},
 		{Name: "product.delete", Description: "Delete products"},
 		{Name: "product.update_availability", Description: "Change product availability"},
 
-		// Cart - Customer
 		{Name: "cart.read_own", Description: "View personal cart"},
 		{Name: "cart.update_own", Description: "Update personal cart"},
 
-		// Orders - Customer
 		{Name: "order.create", Description: "Create orders"},
 		{Name: "order.read_own", Description: "View personal orders"},
 		{Name: "order.cancel_own", Description: "Cancel personal orders"},
 
-		// Orders - Restaurant
 		{Name: "order.read_restaurant", Description: "View own restaurant orders"},
 		{Name: "order.update_restaurant", Description: "Update own restaurant orders"},
 
-		// Orders - Delivery
 		{Name: "order.read_assigned", Description: "View assigned delivery orders"},
 		{Name: "order.update_delivery", Description: "Update delivery order status"},
 
-		// Delivery
 		{Name: "delivery.read_assigned", Description: "View assigned deliveries"},
 		{Name: "delivery.update_status", Description: "Update delivery status"},
 		{Name: "delivery.update_location", Description: "Update delivery location"},
 
-		// Admin - Users
 		{Name: "admin.user.read", Description: "View all users"},
 		{Name: "admin.user.update", Description: "Update users"},
 		{Name: "admin.user.deactivate", Description: "Activate or deactivate users"},
 
-		// Admin - Restaurants
 		{Name: "admin.restaurant.read", Description: "View all restaurants"},
 		{Name: "admin.restaurant.approve", Description: "Approve restaurants"},
 		{Name: "admin.restaurant.reject", Description: "Reject restaurants"},
 		{Name: "admin.restaurant.update", Description: "Update any restaurant"},
 		{Name: "admin.restaurant.delete", Description: "Delete any restaurant"},
 
-		// Admin - Orders
 		{Name: "admin.order.read", Description: "View all orders"},
 		{Name: "admin.order.update", Description: "Update any order"},
 
-		// Admin - Delivery
 		{Name: "admin.delivery.manage", Description: "Manage delivery assignments and drivers"},
 
-		// Admin - Authorization
 		{Name: "admin.role.manage", Description: "Manage roles"},
 		{Name: "admin.permission.manage", Description: "Manage permissions"},
 
-		// Admin - Dashboard
 		{Name: "admin.dashboard.read", Description: "View admin dashboard"},
 	}
 
@@ -161,7 +140,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 	}
 
 	rolePermissions := map[string][]string{
-		// CUSTOMER
 		"customer": {
 			"profile.read",
 			"profile.update",
@@ -176,7 +154,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 			"order.cancel_own",
 		},
 
-		// RESTAURANT OWNER
 		"restaurant_owner": {
 			"profile.read",
 			"profile.update",
@@ -198,7 +175,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 			"order.update_restaurant",
 		},
 
-		// DELIVERY MAN
 		"delivery_man": {
 			"profile.read",
 			"profile.update",
@@ -210,7 +186,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 		},
 	}
 
-	// ADMIN receives all permissions.
 	adminPermissions := make([]string, 0, len(permissionMap))
 
 	for permissionName := range permissionMap {
@@ -219,7 +194,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 
 	rolePermissions["admin"] = adminPermissions
 
-	// Create role-permission relationships.
 	for roleName, permissionNames := range rolePermissions {
 		role, exists := roleMap[roleName]
 		if !exists {
@@ -254,9 +228,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 	return roleMap, nil
 }
 
-// ======================================================
-// USERS SEED
-// ======================================================
 
 func seedUsers(
 	tx *gorm.DB,
@@ -324,9 +295,6 @@ func seedUsers(
 	return userMap, nil
 }
 
-// ======================================================
-// RESTAURANTS SEED
-// ======================================================
 
 func seedRestaurants(
 	tx *gorm.DB,
@@ -342,7 +310,6 @@ func seedRestaurants(
 		return fmt.Errorf("restaurant owner 2 not found")
 	}
 
-	// Default restaurant categories.
 	categoryNames := []string{
 		"Pizza",
 		"Pasta",
@@ -542,7 +509,6 @@ func seedRestaurants(
 			)
 		}
 
-		// Attach restaurant categories.
 		categories := make([]models.RestaurantCategory, 0)
 
 		for _, categoryName := range seed.Categories {

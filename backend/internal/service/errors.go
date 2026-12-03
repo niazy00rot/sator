@@ -16,7 +16,6 @@ var (
 	ErrConflict     = errors.New("conflict")
 )
 
-// Actor is the authenticated caller. IsAdmin is resolved from the role in the controller.
 type Actor struct {
 	UserID  uuid.UUID
 	IsAdmin bool

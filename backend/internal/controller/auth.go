@@ -34,8 +34,6 @@ func setAuthCookies(ctx *gin.Context, accessToken, refreshToken string) {
 	ctx.SetCookie(refreshCookieName, refreshToken, refreshCookieMaxAge, "/", "", true, true)
 }
 
-// clearAuthCookies must use the same path, SameSite, Secure and HttpOnly
-// settings as setAuthCookies, otherwise the browser keeps the old cookie.
 func clearAuthCookies(ctx *gin.Context) {
 	ctx.SetSameSite(http.SameSiteNoneMode)
 	ctx.SetCookie(accessCookieName, "", -1, "/", "", true, true)
@@ -165,15 +163,11 @@ func (c *AuthController) Refresh(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"message": "Session refreshed successfully"})
 }
 
-// Logout revokes the refresh token and clears both cookies.
-// It does not require a valid access token, since it may already have expired.
 func (c *AuthController) Logout(ctx *gin.Context) {
-	// A missing cookie just means there is nothing to revoke.
 	refreshToken, _ := ctx.Cookie(refreshCookieName)
 
 	err := c.authService.Logout(ctx.Request.Context(), refreshToken)
 
-	// Always clear the cookies, even if revoking failed.
 	clearAuthCookies(ctx)
 
 	if err != nil {
@@ -185,7 +179,6 @@ func (c *AuthController) Logout(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
 }
 
-// GetMe retrieves the authenticated user's information.
 func (c *AuthController) GetMe(ctx *gin.Context) {
 	userID, exists := ctx.Get("user_id")
 	if !exists {

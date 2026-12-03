@@ -4,11 +4,9 @@ const (
 	PermRestaurantCreate    = "restaurant.create"
 	PermRestaurantManageAny = "admin.restaurant.update"
 
-	// Cart (customer only; see seed.go).
 	PermCartReadOwn   = "cart.read_own"
 	PermCartUpdateOwn = "cart.update_own"
 
-	// Orders.
 	PermOrderCreate           = "order.create"
 	PermOrderReadOwn          = "order.read_own"
 	PermOrderCancelOwn        = "order.cancel_own"
@@ -19,7 +17,6 @@ const (
 	PermAdminOrderRead        = "admin.order.read"
 	PermAdminOrderUpdate      = "admin.order.update"
 
-	// Delivery.
 	PermDeliveryReadAssigned   = "delivery.read_assigned"
 	PermDeliveryUpdateStatus   = "delivery.update_status"
 	PermDeliveryUpdateLocation = "delivery.update_location"

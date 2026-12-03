@@ -88,7 +88,6 @@ func (s *AuthService) Register(
 ) (*RegisterResponse, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 
-	// Check if the email already exists
 	existingUser, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
@@ -131,7 +130,7 @@ func (s *AuthService) Login(
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrInvalidCredentials
 		}
-		return nil, err // real failure (e.g. database down)
+		return nil, err
 	}
 
 	if err := bcrypt.CompareHashAndPassword(
@@ -141,7 +140,6 @@ func (s *AuthService) Login(
 		return nil, ErrInvalidCredentials
 	}
 
-	// Checked after the password so we don't reveal account status to strangers.
 	if !user.IsActive {
 		return nil, ErrAccountDisabled
 	}
@@ -154,7 +152,6 @@ func (s *AuthService) Login(
 	return s.issueSession(ctx, user, role.Name)
 }
 
-// Refresh rotates the refresh token: the old one is revoked and a new pair is issued.
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*RegisterResponse, error) {
 	stored, err := s.refreshTokenRepo.FindByTokenHash(ctx, utils.HashRefreshToken(refreshToken))
 	if err != nil {
@@ -190,8 +187,6 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*Regist
 	return s.issueSession(ctx, user, role.Name)
 }
 
-// Logout revokes the given refresh token. It is idempotent: an empty, unknown
-// or already revoked token is not an error.
 func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 	if refreshToken == "" {
 		return nil
@@ -228,8 +223,6 @@ func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID) (*UserProfile
 	}, nil
 }
 
-// issueSession creates an access token and a refresh token, and stores only
-// the hash of the refresh token.
 func (s *AuthService) issueSession(
 	ctx context.Context,
 	user *models.User,

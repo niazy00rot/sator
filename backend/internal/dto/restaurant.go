@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// ---------- requests ----------
 
 type CreateRestaurantRequest struct {
 	Name           string      `json:"name" binding:"required,max=150"`
@@ -26,7 +25,6 @@ type CreateRestaurantRequest struct {
 	CategoryIDs    []uuid.UUID `json:"category_ids"`
 }
 
-// UpdateRestaurantRequest: nil field = unchanged. CategoryIDs nil = unchanged, [] = clear.
 type UpdateRestaurantRequest struct {
 	Name           *string     `json:"name" binding:"omitempty,min=1,max=150"`
 	Description    *string     `json:"description"`
@@ -47,7 +45,6 @@ type SetOpenRequest struct {
 	IsOpen *bool `json:"is_open" binding:"required"`
 }
 
-// Admin only.
 type UpdateRestaurantStatusRequest struct {
 	Status         *string  `json:"status" binding:"omitempty,oneof=pending approved rejected suspended"`
 	CommissionRate *float64 `json:"commission_rate" binding:"omitempty,min=0,max=100"`
@@ -61,14 +58,13 @@ type RestaurantListQuery struct {
 	Q          string `form:"q"`
 	CategoryID string `form:"category_id"`
 	IsOpen     *bool  `form:"is_open"`
-	Status     string `form:"status"` // honoured for admins only
+	Status     string `form:"status"`
 }
 
 type CreateRestaurantCategoryRequest struct {
 	Name string `json:"name" binding:"required,max=100"`
 }
 
-// ---------- responses ----------
 
 type RestaurantCategoryResponse struct {
 	ID   uuid.UUID `json:"id"`
@@ -86,7 +82,7 @@ type RestaurantResponse struct {
 	Email          *string                      `json:"email"`
 	Status         string                       `json:"status"`
 	IsOpen         bool                         `json:"is_open"`
-	CommissionRate *float64                     `json:"commission_rate,omitempty"` // owner/admin only
+	CommissionRate *float64                     `json:"commission_rate,omitempty"`
 	City           string                       `json:"city"`
 	Area           string                       `json:"area"`
 	Street         string                       `json:"street"`

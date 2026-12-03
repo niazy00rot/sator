@@ -1,6 +1,5 @@
 package dto
 
-// Pagination is embedded in list query structs (?page=1&page_size=20).
 type Pagination struct {
 	Page     int `form:"page"`
 	PageSize int `form:"page_size"`

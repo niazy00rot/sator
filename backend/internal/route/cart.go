@@ -8,8 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterCartRoutes wires the cart endpoints. All are behind Authenticate();
-// cart permissions are checked by RequirePermission, ownership by the service.
 func RegisterCartRoutes(api *gin.RouterGroup, h *controller.CartController, authz middleware.PermissionChecker) {
 	readCart := middleware.RequirePermission(authz, service.PermCartReadOwn)
 	updateCart := middleware.RequirePermission(authz, service.PermCartUpdateOwn)

@@ -12,13 +12,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// PermissionChecker matches middleware.PermissionChecker, so your authorization service fits both.
 type PermissionChecker interface {
 	HasPermission(ctx context.Context, userID uuid.UUID, permissionName string) (bool, error)
 }
 
-// actorResolver builds the caller from the "user_id" set by Authenticate / OptionalAuthenticate.
-// IsAdmin = holds the admin.restaurant.update permission.
 type actorResolver struct{ authz PermissionChecker }
 
 func (r actorResolver) resolve(c *gin.Context) (*service.Actor, error) {
@@ -41,7 +38,6 @@ func (r actorResolver) resolve(c *gin.Context) (*service.Actor, error) {
 	return &service.Actor{UserID: id, IsAdmin: isAdmin}, nil
 }
 
-// optional: nil actor = anonymous. ok=false means an error response was already written.
 func (r actorResolver) optional(c *gin.Context) (*service.Actor, bool) {
 	a, err := r.resolve(c)
 	if err != nil {
@@ -52,7 +48,6 @@ func (r actorResolver) optional(c *gin.Context) (*service.Actor, bool) {
 	return a, true
 }
 
-// required: for routes behind Authenticate().
 func (r actorResolver) required(c *gin.Context) (service.Actor, bool) {
 	a, ok := r.optional(c)
 	if !ok {

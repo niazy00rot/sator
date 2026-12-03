@@ -30,9 +30,6 @@ type User struct {
 	UpdatedAt time.Time `gorm:"not null" json:"updated_at"`
 }
 
-// ======================================================
-// ROLE
-// ======================================================
 
 type Role struct {
 	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
@@ -44,9 +41,6 @@ type Role struct {
 	CreatedAt time.Time `gorm:"not null" json:"created_at"`
 }
 
-// ======================================================
-// PERMISSION
-// ======================================================
 
 type Permission struct {
 	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
@@ -56,9 +50,6 @@ type Permission struct {
 	RolesPermissions []RolePermission `gorm:"foreignKey:PermissionID;constraint:OnDelete:CASCADE" json:"roles_permissions,omitempty"`
 }
 
-// ======================================================
-// ROLE PERMISSION
-// ======================================================
 
 type RolePermission struct {
 	RoleID uuid.UUID `gorm:"type:uuid;primaryKey" json:"role_id"`
@@ -68,9 +59,6 @@ type RolePermission struct {
 	Permission   Permission `gorm:"foreignKey:PermissionID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
-// ======================================================
-// REFRESH TOKEN
-// ======================================================
 
 type RefreshToken struct {
 	ID        uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
@@ -84,9 +72,6 @@ type RefreshToken struct {
 	CreatedAt time.Time `gorm:"not null" json:"created_at"`
 }
 
-// ======================================================
-// USER AUTH PROVIDER
-// ======================================================
 
 type UserAuthProvider struct {
 	ID     uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`

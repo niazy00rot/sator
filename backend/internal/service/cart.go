@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// PaymentMethodCash is the only payment method in v1.
 const PaymentMethodCash = "cash_on_delivery"
 
 type CartService struct {
@@ -27,8 +26,6 @@ func NewCartService(carts *repository.CartRepository, menu *repository.MenuRepos
 	return &CartService{carts: carts, menu: menu, restaurants: restaurants, orders: orders}
 }
 
-// orderableRestaurant loads the restaurant and requires it to be approved
-// and open: no cart or order may target a closed or unapproved restaurant.
 func orderableRestaurant(ctx context.Context, restaurants *repository.RestaurantRepository, id uuid.UUID) (*models.Restaurant, error) {
 	r, err := restaurants.FindByID(ctx, id)
 	if err != nil {
@@ -73,7 +70,6 @@ func (s *CartService) AddItem(ctx context.Context, actor Actor, req dto.AddCartI
 			return nil, mapRepoErr(err)
 		}
 	} else if cart.RestaurantID != p.RestaurantID {
-		// Single-restaurant cart: never silently drop the other items.
 		return nil, fmt.Errorf("%w: cart already has items from another restaurant; clear it first", ErrConflict)
 	}
 
@@ -122,16 +118,14 @@ func (s *CartService) ClearCart(ctx context.Context, actor Actor) error {
 	cart, err := s.carts.FindCartByCustomer(ctx, actor.UserID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return nil // clearing an empty cart is a no-op
+			return nil
 		}
 		return mapRepoErr(err)
 	}
 	return mapRepoErr(s.carts.DeleteCart(ctx, cart.ID))
 }
 
-// ---------- checkout ----------
 
-// orderLine is one validated line before it becomes an OrderItem.
 type orderLine struct {
 	ProductID   uuid.UUID
 	ProductName string
@@ -140,8 +134,6 @@ type orderLine struct {
 	Note        *string
 }
 
-// buildOrderFromLines re-reads every product, requires it to be available,
-// and computes all money server-side. Client-supplied totals are never used.
 func buildOrderFromLines(ctx context.Context, menu *repository.MenuRepository, lines []orderLine) ([]models.OrderItem, float64, error) {
 	items := make([]models.OrderItem, 0, len(lines))
 	var subtotal float64
@@ -180,9 +172,6 @@ func newOrder(actor Actor, restaurantID uuid.UUID, subtotal float64, city, area,
 	}
 }
 
-// Checkout turns the actor's cart into an order and clears the cart, in one
-// transaction. The restaurant must be approved and open, the cart non-empty,
-// and every product available at live prices.
 func (s *CartService) Checkout(ctx context.Context, actor Actor, req dto.CheckoutRequest) (*models.Order, error) {
 	cart, err := s.carts.FindCartByCustomer(ctx, actor.UserID)
 	if err != nil {

@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// ---------- menu category requests ----------
 
 type CreateMenuCategoryRequest struct {
 	Name        string  `json:"name" binding:"required,max=100"`
@@ -26,7 +25,6 @@ type UpdateMenuCategoryRequest struct {
 	IsActive    *bool   `json:"is_active"`
 }
 
-// ---------- product requests ----------
 
 type CreateProductRequest struct {
 	CategoryID             uuid.UUID `json:"category_id" binding:"required"`
@@ -59,7 +57,6 @@ type ProductListQuery struct {
 	Q          string `form:"q"`
 }
 
-// ---------- responses ----------
 
 type ProductResponse struct {
 	ID                     uuid.UUID `json:"id"`

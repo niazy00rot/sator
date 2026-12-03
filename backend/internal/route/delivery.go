@@ -8,9 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterDeliveryRoutes wires the delivery endpoints. GetDelivery has no
-// single RequirePermission because it is visible to the assigned driver, the
-// restaurant owner, and admins; the service authorizes it per role.
 func RegisterDeliveryRoutes(api *gin.RouterGroup, h *controller.DeliveryController, authz middleware.PermissionChecker) {
 	readAssigned := middleware.RequirePermission(authz, service.PermDeliveryReadAssigned)
 	updateStatus := middleware.RequirePermission(authz, service.PermDeliveryUpdateStatus)

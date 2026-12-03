@@ -22,7 +22,6 @@ func NewMenuService(restaurants *repository.RestaurantRepository, menu *reposito
 	return &MenuService{restaurants: restaurants, menu: menu}
 }
 
-// visibleRestaurant: approved restaurants are public; others only for owner/admin.
 func (s *MenuService) visibleRestaurant(ctx context.Context, id uuid.UUID, actor *Actor) (*models.Restaurant, bool, error) {
 	r, err := s.restaurants.FindByID(ctx, id)
 	if err != nil {
@@ -46,7 +45,6 @@ func (s *MenuService) manageableRestaurant(ctx context.Context, id uuid.UUID, ac
 	return r, nil
 }
 
-// categoryBelongsTo ensures the menu category exists and belongs to the restaurant.
 func (s *MenuService) categoryBelongsTo(ctx context.Context, categoryID, restaurantID uuid.UUID) error {
 	c, err := s.menu.FindCategoryByID(ctx, categoryID)
 	if err != nil {
@@ -61,9 +59,7 @@ func (s *MenuService) categoryBelongsTo(ctx context.Context, categoryID, restaur
 	return nil
 }
 
-// ---------- menu categories ----------
 
-// GetMenu returns categories with their products nested.
 func (s *MenuService) GetMenu(ctx context.Context, restaurantID uuid.UUID, actor *Actor) ([]models.Category, error) {
 	_, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)
 	if err != nil {
@@ -74,7 +70,6 @@ func (s *MenuService) GetMenu(ctx context.Context, restaurantID uuid.UUID, actor
 		return nil, mapRepoErr(err)
 	}
 	if !manage {
-		// Non-managers must not see unavailable products.
 		for i := range cats {
 			kept := cats[i].Products[:0]
 			for _, p := range cats[i].Products {
@@ -149,7 +144,6 @@ func (s *MenuService) UpdateCategory(ctx context.Context, id uuid.UUID, actor Ac
 	if err := s.menu.UpdateCategory(ctx, c); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	// Re-fetch so the returned UpdatedAt is fresh.
 	fresh, err := s.menu.FindCategoryByID(ctx, id)
 	if err != nil {
 		return nil, mapRepoErr(err)
@@ -175,7 +169,6 @@ func (s *MenuService) DeleteCategory(ctx context.Context, id uuid.UUID, actor Ac
 	return mapRepoErr(s.menu.DeleteCategory(ctx, id))
 }
 
-// ---------- products ----------
 
 func (s *MenuService) ListProducts(ctx context.Context, restaurantID uuid.UUID, actor *Actor, q dto.ProductListQuery) ([]models.Product, int64, error) {
 	_, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)
@@ -188,7 +181,6 @@ func (s *MenuService) ListProducts(ctx context.Context, restaurantID uuid.UUID, 
 		Offset:               q.Offset(), Limit: q.PageSize,
 	}
 	if !manage {
-		// Non-managers only ever see available products.
 		onlyAvailable := true
 		f.OnlyAvailable = &onlyAvailable
 	}
@@ -289,7 +281,6 @@ func (s *MenuService) UpdateProduct(ctx context.Context, id uuid.UUID, actor Act
 	if err := s.menu.UpdateProduct(ctx, p); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	// Re-fetch so the returned UpdatedAt is fresh.
 	fresh, err := s.menu.FindProductByID(ctx, id)
 	if err != nil {
 		return nil, mapRepoErr(err)

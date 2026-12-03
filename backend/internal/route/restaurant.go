@@ -8,8 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterRestaurantRoutes wires restaurant + restaurant-category endpoints.
-// authz is your authorization service (anything with HasPermission).
 func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantController, authz middleware.PermissionChecker) {
 	canCreate := middleware.RequirePermission(authz, service.PermRestaurantCreate)
 	isAdmin := middleware.RequirePermission(authz, service.PermRestaurantManageAny)

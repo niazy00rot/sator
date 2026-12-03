@@ -7,8 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterMenuRoutes wires menu-category and product endpoints.
-// Writes only need a valid login; ownership (or the manage_any permission) is checked in the service.
 func RegisterMenuRoutes(api *gin.RouterGroup, h *controller.MenuController) {
 	pub := api.Group("", middleware.OptionalAuthenticate())
 	{

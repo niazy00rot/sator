@@ -186,7 +186,6 @@ func (h *RestaurantController) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// ---------- restaurant categories ----------
 
 func (h *RestaurantController) ListCategories(c *gin.Context) {
 	cats, err := h.svc.ListCategories(c.Request.Context())

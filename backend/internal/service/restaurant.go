@@ -64,8 +64,6 @@ func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.Cre
 	return s.get(ctx, r.ID)
 }
 
-// GetByID returns the restaurant and whether the actor can manage it.
-// Non-approved restaurants are hidden (404) from everyone except the owner and admins.
 func (s *RestaurantService) GetByID(ctx context.Context, id uuid.UUID, actor *Actor) (*models.Restaurant, bool, error) {
 	r, err := s.get(ctx, id)
 	if err != nil {
@@ -96,7 +94,7 @@ func (s *RestaurantService) List(ctx context.Context, q dto.RestaurantListQuery,
 		f.CategoryID = &id
 	}
 	if actor != nil && actor.IsAdmin {
-		f.Status = q.Status // empty = all statuses
+		f.Status = q.Status
 	} else {
 		f.Status = RestaurantStatusApproved
 	}
@@ -173,11 +171,9 @@ func (s *RestaurantService) SetOpen(ctx context.Context, id uuid.UUID, actor Act
 	if err := s.repo.Update(ctx, r, nil); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	// Re-fetch so the returned UpdatedAt is fresh.
 	return s.get(ctx, id)
 }
 
-// UpdateStatus: admin only (approve / reject / suspend, set commission).
 func (s *RestaurantService) UpdateStatus(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateRestaurantStatusRequest) (*models.Restaurant, error) {
 	if !actor.IsAdmin {
 		return nil, ErrForbidden
@@ -198,7 +194,6 @@ func (s *RestaurantService) UpdateStatus(ctx context.Context, id uuid.UUID, acto
 	if err := s.repo.Update(ctx, r, nil); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	// Re-fetch so the returned UpdatedAt is fresh.
 	return s.get(ctx, id)
 }
 
@@ -213,7 +208,6 @@ func (s *RestaurantService) Delete(ctx context.Context, id uuid.UUID, actor Acto
 	return mapRepoErr(s.repo.Delete(ctx, id))
 }
 
-// ---------- restaurant categories (admin managed) ----------
 
 func (s *RestaurantService) ListCategories(ctx context.Context) ([]models.RestaurantCategory, error) {
 	cats, err := s.repo.ListCategories(ctx)

@@ -11,13 +11,11 @@ import (
 func Migrate(db *gorm.DB) error {
     return db.Transaction(func(tx *gorm.DB) error {
 
-        // 1. Get existing tables.
         tables, err := tx.Migrator().GetTables()
         if err != nil {
             return fmt.Errorf("failed to get tables: %w", err)
         }
 
-        // 2. Drop existing tables.
         if len(tables) > 0 {
             tableArgs := make([]interface{}, len(tables))
 
@@ -30,7 +28,6 @@ func Migrate(db *gorm.DB) error {
             }
         }
 
-        // 3. Create all models.
         if err := tx.AutoMigrate(
             &models.User{},
             &models.RefreshToken{},
@@ -55,7 +52,6 @@ func Migrate(db *gorm.DB) error {
             return fmt.Errorf("migration failed: %w", err)
         }
 
-        // 4. Seed default data.
         if err := Seed(tx); err != nil {
             return fmt.Errorf("seeding failed: %w", err)
         }
