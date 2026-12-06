@@ -30,6 +30,13 @@ func (r *CartRepository) CreateCart(ctx context.Context, cart *models.Cart) erro
 	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Create(cart).Error)
 }
 
+func (r *CartRepository) UpdateCartRestaurant(ctx context.Context, cartID, restaurantID uuid.UUID) error {
+	return translate(r.db.WithContext(ctx).
+		Model(&models.Cart{}).
+		Where("id = ?", cartID).
+		Update("restaurant_id", restaurantID).Error)
+}
+
 func (r *CartRepository) FindItemByID(ctx context.Context, id uuid.UUID) (*models.CartItem, error) {
 	var item models.CartItem
 	err := r.db.WithContext(ctx).Preload("Cart").First(&item, "id = ?", id).Error
@@ -44,7 +51,7 @@ func (r *CartRepository) UpsertItem(ctx context.Context, item *models.CartItem) 
 		var existing models.CartItem
 		err := tx.First(&existing, "cart_id = ? AND product_id = ?", item.CartID, item.ProductID).Error
 		if err == nil {
-			existing.Quantity = item.Quantity
+			existing.Quantity += item.Quantity
 			existing.UnitPrice = item.UnitPrice
 			existing.Note = item.Note
 			return tx.Omit(clause.Associations).Save(&existing).Error

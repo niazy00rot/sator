@@ -70,7 +70,12 @@ func (s *CartService) AddItem(ctx context.Context, actor Actor, req dto.AddCartI
 			return nil, mapRepoErr(err)
 		}
 	} else if cart.RestaurantID != p.RestaurantID {
-		return nil, fmt.Errorf("%w: cart already has items from another restaurant; clear it first", ErrConflict)
+		if len(cart.Items) > 0 {
+			return nil, fmt.Errorf("%w: cart already has items from another restaurant; clear it first", ErrConflict)
+		}
+		if err := s.carts.UpdateCartRestaurant(ctx, cart.ID, p.RestaurantID); err != nil {
+			return nil, mapRepoErr(err)
+		}
 	}
 
 	item := &models.CartItem{
@@ -124,7 +129,6 @@ func (s *CartService) ClearCart(ctx context.Context, actor Actor) error {
 	}
 	return mapRepoErr(s.carts.DeleteCart(ctx, cart.ID))
 }
-
 
 type orderLine struct {
 	ProductID   uuid.UUID

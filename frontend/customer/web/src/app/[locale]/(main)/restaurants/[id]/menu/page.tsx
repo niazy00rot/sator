@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { MdRestaurant } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import AddToCartButton from "@/components/cart/AddToCartButton";
 
 type MenuProduct = {
   id: string;
@@ -160,6 +161,9 @@ export default async function RestaurantMenuPage({
                               {product.description}
                             </p>
                           )}
+                          <div className="mt-4">
+                            <AddToCartButton productId={product.id} />
+                          </div>
                         </div>
                       </article>
                     ))}

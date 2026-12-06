@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
+import { FaShoppingCart } from "react-icons/fa";
 import { MdClose, MdMenu } from "react-icons/md";
 import { CgProfile } from "react-icons/cg";
 
@@ -11,9 +12,12 @@ import { Link, usePathname } from "@/i18n/navigation";
 import LanguageSwitcher from "@/components/shared/LanguageSwitcher";
 import ThemeToggle from "@/components/shared/ThemeToggle";
 
+const cartUpdatedEvent = "sator:cart-updated";
+
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [cartItemCount, setCartItemCount] = useState(0);
   const pathname = usePathname();
   const t = useTranslations("nav");
 
@@ -38,6 +42,52 @@ export default function Navbar() {
 
     void checkAuthentication();
   }, []);
+
+  useEffect(() => {
+    if (isAuthenticated !== true) {
+      return;
+    }
+
+    let active = true;
+    const loadCartCount = async () => {
+      try {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/cart`, {
+          credentials: "include",
+        });
+
+        if (response.status === 404) {
+          if (active) setCartItemCount(0);
+          return;
+        }
+        if (response.status === 401) {
+          if (active) {
+            setIsAuthenticated(false);
+            setCartItemCount(0);
+          }
+          return;
+        }
+        if (!response.ok) {
+          throw new Error(`Cart request failed (HTTP ${response.status})`);
+        }
+
+        const cart: { items: { quantity: number }[] } = await response.json();
+        if (active) {
+          setCartItemCount(
+            cart.items.reduce((total, item) => total + item.quantity, 0),
+          );
+        }
+      } catch (error) {
+        console.error("Failed to load cart count:", error);
+      }
+    };
+
+    window.addEventListener(cartUpdatedEvent, loadCartCount);
+    void loadCartCount();
+    return () => {
+      active = false;
+      window.removeEventListener(cartUpdatedEvent, loadCartCount);
+    };
+  }, [isAuthenticated]);
 
   const navItems = [
     { href: "/", label: t("home") },
@@ -75,14 +125,32 @@ export default function Navbar() {
           <ThemeToggle />
 
           {isAuthenticated === true ? (
-            <Link
-              href="/profile"
-              aria-label={t("profile")}
-              title={t("profile")}
-              className="hidden size-10 items-center justify-center rounded-full text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] lg:flex"
-            >
-              <CgProfile size={26} aria-hidden="true" />
-            </Link>
+            <>
+              <Link
+                href="/cart"
+                aria-label={t("cart")}
+                title={t("cart")}
+                className="relative grid size-10 place-items-center rounded-full text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)]"
+              >
+                <FaShoppingCart  size={22} aria-hidden="true" />
+                {cartItemCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -end-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-[var(--primary-color)] px-1 text-[10px] font-black text-white"
+                  >
+                    {cartItemCount > 99 ? "99+" : cartItemCount}
+                  </span>
+                )}
+              </Link>
+              <Link
+                href="/profile"
+                aria-label={t("profile")}
+                title={t("profile")}
+                className="hidden size-10 items-center justify-center rounded-full text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] lg:flex"
+              >
+                <CgProfile size={26} aria-hidden="true" />
+              </Link>
+            </>
           ) : isAuthenticated === false ? (
             <>
               <Link
@@ -156,14 +224,29 @@ export default function Navbar() {
               </Link>
             ))}
             {isAuthenticated === true ? (
-              <Link
-                href="/profile"
-                onClick={() => setMenuOpen(false)}
-                className="mt-2 flex items-center justify-center gap-2 rounded-xl border border-[var(--foreground)]/10 px-4 py-3 text-sm font-bold text-[var(--foreground)]"
-              >
-                <CgProfile size={20} aria-hidden="true" />
-                {t("profile")}
-              </Link>
+              <>
+                <Link
+                  href="/cart"
+                  onClick={() => setMenuOpen(false)}
+                  className="mt-2 flex items-center justify-center gap-2 rounded-xl border border-[var(--foreground)]/10 px-4 py-3 text-sm font-bold text-[var(--foreground)]"
+                >
+                  <FaShoppingCart  size={20} aria-hidden="true" />
+                  {t("cart")}
+                  {cartItemCount > 0 && (
+                    <span className="grid min-h-5 min-w-5 place-items-center rounded-full bg-[var(--primary-color)] px-1 text-[10px] font-black text-white">
+                      {cartItemCount > 99 ? "99+" : cartItemCount}
+                    </span>
+                  )}
+                </Link>
+                <Link
+                  href="/profile"
+                  onClick={() => setMenuOpen(false)}
+                  className="mt-2 flex items-center justify-center gap-2 rounded-xl border border-[var(--foreground)]/10 px-4 py-3 text-sm font-bold text-[var(--foreground)]"
+                >
+                  <CgProfile size={20} aria-hidden="true" />
+                  {t("profile")}
+                </Link>
+              </>
             ) : isAuthenticated === false ? (
               <>
                 <Link

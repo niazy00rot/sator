@@ -1,0 +1,14 @@
+{
+  "title": "Your cart",
+  "loading": "Loading your cart...",
+  "empty": "Your cart is empty.",
+  "browseRestaurants": "Browse restaurants",
+  "items": "Cart items",
+  "quantity": "Quantity",
+  "removeItem": "Remove {name} from cart",
+  "summary": "Order summary",
+  "subtotal": "Subtotal",
+  "loadError": "Your cart could not be loaded. Please try again.",
+  "removeError": "This item could not be removed. Please try again.",
+  "loginRequired": "Please log in to view your cart."
+}
