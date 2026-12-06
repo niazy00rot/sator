@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { MdDeleteOutline, MdShoppingCart } from "react-icons/md";
+import {
+  MdAdd,
+  MdDeleteOutline,
+  MdRemove,
+  MdShoppingCart,
+} from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
 
@@ -28,7 +33,7 @@ export default function CartRoute() {
   const locale = useLocale();
   const [cart, setCart] = useState<Cart | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [removingItemId, setRemovingItemId] = useState<string | null>(null);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const priceFormatter = new Intl.NumberFormat(locale, {
     style: "currency",
@@ -77,7 +82,7 @@ export default function CartRoute() {
   }, [t]);
 
   const removeItem = async (itemId: string) => {
-    setRemovingItemId(itemId);
+    setBusyItemId(itemId);
     setError("");
     try {
       const response = await fetch(
@@ -103,13 +108,47 @@ export default function CartRoute() {
         caughtError instanceof Error ? caughtError.message : t("removeError"),
       );
     } finally {
-      setRemovingItemId(null);
+      setBusyItemId(null);
+    }
+  };
+
+  const changeQuantity = async (item: CartItem, change: -1 | 1) => {
+    const quantity = item.quantity + change;
+    if (quantity < 1) return;
+
+    setBusyItemId(item.id);
+    setError("");
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/cart/items/${item.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ quantity }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(t("quantityUpdateError"));
+      }
+
+      const updatedCart: Cart = await response.json();
+      setCart(updatedCart);
+      window.dispatchEvent(new Event(cartUpdatedEvent));
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : t("quantityUpdateError"),
+      );
+    } finally {
+      setBusyItemId(null);
     }
   };
 
   return (
     <main className="min-h-[calc(100vh-72px)] bg-[var(--background)]">
-      <div className="mx-auto max-w-[980px] px-5 py-10 sm:px-8 sm:py-14">
+      <div className="mx-auto max-w-[1180px] px-5 py-10 sm:px-8 sm:py-14">
         <h1 className="text-4xl font-black text-[var(--foreground)]">
           {t("title")}
         </h1>
@@ -155,18 +194,47 @@ export default function CartRoute() {
                       {item.product_name}
                     </h3>
                     <p className="mt-1 text-sm text-[var(--foreground)]/60">
-                      {t("quantity")}: {item.quantity} ×{" "}
                       {priceFormatter.format(item.unit_price)}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
+                    <div className="flex items-center gap-2 rounded-full border border-[var(--foreground)]/10 p-1">
+                      <button
+                        type="button"
+                        onClick={() => void changeQuantity(item, -1)}
+                        disabled={item.quantity <= 1 || busyItemId !== null}
+                        aria-label={t("decreaseQuantity", {
+                          name: item.product_name,
+                        })}
+                        className="grid size-8 place-items-center rounded-full text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <MdRemove size={18} aria-hidden="true" />
+                      </button>
+                      <span
+                        aria-live="polite"
+                        className="min-w-5 text-center text-sm font-bold text-[var(--foreground)]"
+                      >
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void changeQuantity(item, 1)}
+                        disabled={busyItemId !== null}
+                        aria-label={t("increaseQuantity", {
+                          name: item.product_name,
+                        })}
+                        className="grid size-8 place-items-center rounded-full text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] disabled:cursor-wait disabled:opacity-40"
+                      >
+                        <MdAdd size={18} aria-hidden="true" />
+                      </button>
+                    </div>
                     <p className="text-sm font-extrabold text-[var(--primary-color)]">
                       {priceFormatter.format(item.line_total)}
                     </p>
                     <button
                       type="button"
                       onClick={() => void removeItem(item.id)}
-                      disabled={removingItemId === item.id}
+                      disabled={busyItemId !== null}
                       aria-label={t("removeItem", { name: item.product_name })}
                       className="grid size-9 place-items-center rounded-full text-red-600 transition-colors hover:bg-red-500/10 disabled:opacity-50"
                     >

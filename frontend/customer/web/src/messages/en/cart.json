@@ -5,10 +5,13 @@
   "browseRestaurants": "Browse restaurants",
   "items": "Cart items",
   "quantity": "Quantity",
+  "increaseQuantity": "Increase quantity of {name}",
+  "decreaseQuantity": "Decrease quantity of {name}",
   "removeItem": "Remove {name} from cart",
   "summary": "Order summary",
   "subtotal": "Subtotal",
   "loadError": "Your cart could not be loaded. Please try again.",
   "removeError": "This item could not be removed. Please try again.",
+  "quantityUpdateError": "The quantity could not be updated. Please try again.",
   "loginRequired": "Please log in to view your cart."
 }

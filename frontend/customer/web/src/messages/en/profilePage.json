@@ -1,0 +1,12 @@
+{
+  "title": "My profile",
+  "description": "View your account information.",
+  "loading": "Loading your profile...",
+  "loginRequired": "Please log in to view your profile.",
+  "login": "Log in",
+  "email": "Email address",
+  "phone": "Phone number",
+  "role": "Account type",
+  "notProvided": "Not provided",
+  "loadError": "Your profile could not be loaded. Please try again."
+}

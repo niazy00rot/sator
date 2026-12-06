@@ -1,5 +1,5 @@
 import Navbar from "@/components/layout/Navbar";
-// import Footer from "@/components/layout/Footer";
+import Footer from "@/components/layout/Footer";
 
 export default function MainLayout({
   children,
@@ -10,7 +10,7 @@ export default function MainLayout({
     <>
       <Navbar />
       {children}
-      {/* <Footer /> */}
+      <Footer />
     </>
   );
 }

@@ -5,10 +5,13 @@
   "browseRestaurants": "تصفح المطاعم",
   "items": "منتجات السلة",
   "quantity": "الكمية",
+  "increaseQuantity": "زيادة كمية {name}",
+  "decreaseQuantity": "تقليل كمية {name}",
   "removeItem": "إزالة {name} من السلة",
   "summary": "ملخص الطلب",
   "subtotal": "الإجمالي الفرعي",
   "loadError": "تعذر تحميل السلة. حاول مرة أخرى.",
   "removeError": "تعذرت إزالة المنتج. حاول مرة أخرى.",
+  "quantityUpdateError": "تعذر تحديث الكمية. حاول مرة أخرى.",
   "loginRequired": "سجل الدخول لعرض سلة المشتريات."
 }
