@@ -1,6 +1,5 @@
 
 import Image from "next/image";
-import { connection } from "next/server";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 

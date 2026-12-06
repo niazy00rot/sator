@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
@@ -60,7 +61,17 @@ export async function generateMetadata({
   }
 }
 
-export default async function RestaurantMenuPage({
+export default function RestaurantMenuPage({
+  params,
+}: RestaurantMenuPageProps) {
+  return (
+    <Suspense fallback={<MenuLoading />}>
+      <RestaurantMenuContent params={params} />
+    </Suspense>
+  );
+}
+
+async function RestaurantMenuContent({
   params,
 }: RestaurantMenuPageProps) {
   const { id, locale } = await params;
@@ -173,6 +184,32 @@ export default async function RestaurantMenuPage({
             })}
           </div>
         )}
+      </div>
+    </main>
+  );
+}
+
+function MenuLoading() {
+  return (
+    <main
+      aria-busy="true"
+      className="min-h-[calc(100vh-72px)] bg-[var(--background)]"
+    >
+      <div className="bg-[var(--surface-color)]/45">
+        <div className="mx-auto max-w-[1180px] px-5 py-10 sm:px-8 sm:py-12">
+          <div className="h-4 w-32 animate-pulse rounded bg-[var(--foreground)]/10" />
+          <div className="mt-4 h-10 w-64 animate-pulse rounded bg-[var(--foreground)]/10" />
+        </div>
+      </div>
+      <div className="mx-auto max-w-[1180px] px-5 py-10 sm:px-8 sm:py-14">
+        <div className="grid gap-4 md:grid-cols-2">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div
+              key={index}
+              className="h-36 animate-pulse rounded-2xl bg-[var(--surface-color)]/50"
+            />
+          ))}
+        </div>
       </div>
     </main>
   );

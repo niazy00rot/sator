@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 
@@ -8,7 +9,9 @@ export default function MainLayout({
 }) {
   return (
     <>
-      <Navbar />
+      <Suspense fallback={<div aria-hidden="true" className="h-[72px]" />}>
+        <Navbar />
+      </Suspense>
       {children}
       <Footer />
     </>
