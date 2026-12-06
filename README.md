@@ -8,6 +8,10 @@
 
 The platform consists of four main applications, each designed for a specific type of user, supported by a centralized backend API.
 
+Production links:
+- Sator customer website: [https://satorgo.vercel.app](https://satorgo.vercel.app)
+- Sator restaurant dashboard: [https://sator-restaurant.vercel.app](https://sator-restaurant.vercel.app)
+
 ## Tech Stack
 
 ### Frontend
