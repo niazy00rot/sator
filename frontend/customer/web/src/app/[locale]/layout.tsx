@@ -6,6 +6,7 @@ import { getMessages } from "next-intl/server";
 import { routing } from "@/i18n/routing";
 
 import ThemeProvider from "@/components/providers/ThemeProvider";
+import MobileAppPrompt from "@/components/shared/MobileAppPrompt";
 
 import "./globals.css";
 
@@ -57,6 +58,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[lo
         <NextIntlClientProvider locale={locale} messages={messages}>
           <ThemeProvider>
             {children}
+            <MobileAppPrompt />
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

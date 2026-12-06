@@ -1,0 +1,56 @@
+# EAS reads this at the Git repository root instead of nested .gitignore files.
+
+# Dependencies
+**/node_modules/
+**/.pnp
+**/.pnp.*
+
+# Package-manager caches
+**/.yarn/*
+!**/.yarn/patches
+!**/.yarn/plugins
+!**/.yarn/releases
+!**/.yarn/versions
+
+# Build and test outputs
+**/.next/
+**/out/
+**/coverage/
+**/dist/
+**/web-build/
+**/.expo/
+**/.vercel/
+**/.turbo/
+**/.cache/
+**/expo-env.d.ts
+**/next-env.d.ts
+**/*.tsbuildinfo
+
+# Generated Expo native folders
+frontend/customer/mobile/android/
+frontend/customer/mobile/ios/
+**/.kotlin/
+**/*.orig.*
+**/*.jks
+**/*.p8
+**/*.p12
+**/*.key
+**/*.mobileprovision
+
+# Local environment and editor files
+**/.env*
+!**/.env.example
+**/.vscode/
+**/.claude/
+**/.DS_Store
+**/*.pem
+
+# Logs and temporary files
+**/.metro-health-check*
+**/npm-debug.*
+**/yarn-debug.*
+**/yarn-error.*
+**/.pnpm-debug.log*
+
+# Local example directories
+**/example

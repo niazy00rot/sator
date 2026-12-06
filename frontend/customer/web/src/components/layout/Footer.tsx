@@ -72,9 +72,8 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-[1180px] flex-col gap-2 px-5 py-5 text-xs text-[#F5F0E8]/50 sm:px-8 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-[1180px] flex-col gap-2 px-5 py-5 text-xs text-[#F5F0E8]/50 sm:px-8 sm:flex-row sm:items-center sm:justify-center">
           <p>{t("copyright", { year: new Date().getFullYear() })}</p>
-          <p>{t("madeForFoodLovers")}</p>
         </div>
       </div>
     </footer>

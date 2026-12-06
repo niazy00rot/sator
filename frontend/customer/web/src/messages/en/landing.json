@@ -1,4 +1,9 @@
 {
+  "appPrompt": {
+    "title": "Try Sator app",
+    "description": "Enjoy a better food-ordering experience on Android.",
+    "download": "Download app"
+  },
   "home": {
     "title": "Your favorite food",
     "titleAccent": "delivered to your door",
