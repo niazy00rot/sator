@@ -1,0 +1,661 @@
+From 1535d280e3dbc1de64fdcee0a2445f1044ccc4fa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 1 Dec 2026 09:52:05 +0200
+Subject: [PATCH 1/2] Build restaurant dashboard: login, restaurant info, open
+ toggle, menu management
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SoZtA7GsBaNTCUPwsU96qZ
+---
+ .../restaurant/src/app/dashboard/page.tsx     | 417 ++++++++++++++++++
+ frontend/restaurant/src/app/login/page.tsx    |  62 +++
+ frontend/restaurant/src/app/page.tsx          |  68 +--
+ frontend/restaurant/src/lib/api.ts            |  67 +++
+ 4 files changed, 548 insertions(+), 66 deletions(-)
+ create mode 100644 frontend/restaurant/src/app/dashboard/page.tsx
+ create mode 100644 frontend/restaurant/src/app/login/page.tsx
+ create mode 100644 frontend/restaurant/src/lib/api.ts
+
+diff --git a/frontend/restaurant/src/app/dashboard/page.tsx b/frontend/restaurant/src/app/dashboard/page.tsx
+new file mode 100644
+index 0000000..0a1488a
+--- /dev/null
++++ b/frontend/restaurant/src/app/dashboard/page.tsx
+@@ -0,0 +1,417 @@
++"use client";
++
++import { FormEvent, useCallback, useEffect, useState } from "react";
++import { useRouter } from "next/navigation";
++import { api, ApiError, Category, Product, Restaurant } from "@/lib/api";
++
++type Page<T> = { items: T[]; total: number };
++
++export default function DashboardPage() {
++  const router = useRouter();
++  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
++  const [categories, setCategories] = useState<Category[]>([]);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState<string | null>(null);
++
++  const loadMenu = useCallback(async (restaurantId: string) => {
++    const cats = await api<Category[]>(`/restaurants/${restaurantId}/menu`);
++    setCategories(cats);
++  }, []);
++
++  useEffect(() => {
++    (async () => {
++      try {
++        const mine = await api<Page<Restaurant>>("/restaurants/mine");
++        const r = mine.items[0] ?? null;
++        setRestaurant(r);
++        if (r) await loadMenu(r.id);
++      } catch (err) {
++        if (err instanceof ApiError && err.status === 401) {
++          router.push("/login");
++          return;
++        }
++        setError(err instanceof ApiError ? err.message : "Failed to load");
++      } finally {
++        setLoading(false);
++      }
++    })();
++  }, [router, loadMenu]);
++
++  async function run(fn: () => Promise<void>) {
++    setError(null);
++    try {
++      await fn();
++    } catch (err) {
++      setError(err instanceof ApiError ? err.message : "Something went wrong");
++    }
++  }
++
++  if (loading) return <p className="p-6">Loading...</p>;
++
++  if (!restaurant) {
++    return (
++      <CreateRestaurantForm
++        onCreated={(r) => {
++          setRestaurant(r);
++          loadMenu(r.id);
++        }}
++        error={error}
++        onError={setError}
++      />
++    );
++  }
++
++  return (
++    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10 p-6">
++      {error && <p className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
++
++      <section className="flex items-center justify-between">
++        <div>
++          <h1 className="text-2xl font-semibold">{restaurant.name}</h1>
++          <p className="text-sm text-zinc-500">Status: {restaurant.status}</p>
++        </div>
++        <button
++          onClick={() =>
++            run(async () => {
++              const r = await api<Restaurant>(`/restaurants/${restaurant.id}/open`, {
++                method: "PATCH",
++                body: JSON.stringify({ is_open: !restaurant.is_open }),
++              });
++              setRestaurant(r);
++            })
++          }
++          className={`rounded px-4 py-2 text-white ${restaurant.is_open ? "bg-green-600" : "bg-zinc-500"}`}
++        >
++          {restaurant.is_open ? "Open - click to close" : "Closed - click to open"}
++        </button>
++      </section>
++
++      <RestaurantInfoForm
++        restaurant={restaurant}
++        onSaved={setRestaurant}
++        onError={setError}
++      />
++
++      <MenuSection
++        restaurantId={restaurant.id}
++        categories={categories}
++        onChanged={() => run(() => loadMenu(restaurant.id))}
++        run={run}
++      />
++    </div>
++  );
++}
++
++function CreateRestaurantForm({
++  onCreated,
++  error,
++  onError,
++}: {
++  onCreated: (r: Restaurant) => void;
++  error: string | null;
++  onError: (msg: string | null) => void;
++}) {
++  const [form, setForm] = useState({
++    name: "",
++    phone: "",
++    city: "",
++    area: "",
++    street: "",
++  });
++
++  async function onSubmit(e: FormEvent) {
++    e.preventDefault();
++    onError(null);
++    try {
++      const r = await api<Restaurant>("/restaurants", {
++        method: "POST",
++        body: JSON.stringify(form),
++      });
++      onCreated(r);
++    } catch (err) {
++      onError(err instanceof ApiError ? err.message : "Failed to create restaurant");
++    }
++  }
++
++  return (
++    <form onSubmit={onSubmit} className="mx-auto flex w-full max-w-md flex-col gap-3 p-6">
++      <h1 className="text-2xl font-semibold">Register your restaurant</h1>
++      {(["name", "phone", "city", "area", "street"] as const).map((key) => (
++        <input
++          key={key}
++          placeholder={key}
++          value={form[key]}
++          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
++          required
++          className="rounded border px-3 py-2"
++        />
++      ))}
++      {error && <p className="text-sm text-red-600">{error}</p>}
++      <button className="rounded bg-black px-3 py-2 text-white">Create</button>
++    </form>
++  );
++}
++
++function RestaurantInfoForm({
++  restaurant,
++  onSaved,
++  onError,
++}: {
++  restaurant: Restaurant;
++  onSaved: (r: Restaurant) => void;
++  onError: (msg: string | null) => void;
++}) {
++  const [form, setForm] = useState({
++    name: restaurant.name,
++    description: restaurant.description ?? "",
++    logo_url: restaurant.logo_url ?? "",
++    cover_image_url: restaurant.cover_image_url ?? "",
++    phone: restaurant.phone,
++    email: restaurant.email ?? "",
++    city: restaurant.city,
++    area: restaurant.area,
++    street: restaurant.street,
++    building_number: restaurant.building_number ?? "",
++  });
++  const [saved, setSaved] = useState(false);
++
++  async function onSubmit(e: FormEvent) {
++    e.preventDefault();
++    onError(null);
++    setSaved(false);
++    try {
++      const r = await api<Restaurant>(`/restaurants/${restaurant.id}`, {
++        method: "PUT",
++        body: JSON.stringify({
++          ...form,
++          description: form.description || null,
++          logo_url: form.logo_url || null,
++          cover_image_url: form.cover_image_url || null,
++          email: form.email || null,
++          building_number: form.building_number || null,
++        }),
++      });
++      onSaved(r);
++      setSaved(true);
++    } catch (err) {
++      onError(err instanceof ApiError ? err.message : "Failed to save");
++    }
++  }
++
++  const fields: { key: keyof typeof form; label: string; textarea?: boolean }[] = [
++    { key: "name", label: "Restaurant name" },
++    { key: "description", label: "Description", textarea: true },
++    { key: "logo_url", label: "Logo URL" },
++    { key: "cover_image_url", label: "Cover image URL" },
++    { key: "phone", label: "Phone" },
++    { key: "email", label: "Email" },
++    { key: "city", label: "City" },
++    { key: "area", label: "Area" },
++    { key: "street", label: "Street" },
++    { key: "building_number", label: "Building number" },
++  ];
++
++  return (
++    <form onSubmit={onSubmit} className="flex flex-col gap-3">
++      <h2 className="text-xl font-semibold">Restaurant info</h2>
++      {fields.map(({ key, label, textarea }) => (
++        <label key={key} className="flex flex-col gap-1 text-sm">
++          {label}
++          {textarea ? (
++            <textarea
++              value={form[key]}
++              onChange={(e) => setForm({ ...form, [key]: e.target.value })}
++              className="rounded border px-3 py-2"
++            />
++          ) : (
++            <input
++              value={form[key]}
++              onChange={(e) => setForm({ ...form, [key]: e.target.value })}
++              required={["name", "phone", "city", "area", "street"].includes(key)}
++              className="rounded border px-3 py-2"
++            />
++          )}
++        </label>
++      ))}
++      <div className="flex items-center gap-3">
++        <button className="rounded bg-black px-4 py-2 text-white">Save</button>
++        {saved && <span className="text-sm text-green-700">Saved</span>}
++      </div>
++    </form>
++  );
++}
++
++function MenuSection({
++  restaurantId,
++  categories,
++  onChanged,
++  run,
++}: {
++  restaurantId: string;
++  categories: Category[];
++  onChanged: () => void;
++  run: (fn: () => Promise<void>) => Promise<void>;
++}) {
++  const [newCategory, setNewCategory] = useState("");
++
++  return (
++    <section className="flex flex-col gap-6">
++      <h2 className="text-xl font-semibold">Menu</h2>
++
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          if (!newCategory.trim()) return;
++          run(async () => {
++            await api(`/restaurants/${restaurantId}/menu-categories`, {
++              method: "POST",
++              body: JSON.stringify({ name: newCategory.trim() }),
++            });
++            setNewCategory("");
++            onChanged();
++          });
++        }}
++        className="flex gap-2"
++      >
++        <input
++          placeholder="New category name"
++          value={newCategory}
++          onChange={(e) => setNewCategory(e.target.value)}
++          className="flex-1 rounded border px-3 py-2"
++        />
++        <button className="rounded bg-black px-4 py-2 text-white">Add category</button>
++      </form>
++
++      {categories.map((cat) => (
++        <CategoryBlock
++          key={cat.id}
++          restaurantId={restaurantId}
++          category={cat}
++          onChanged={onChanged}
++          run={run}
++        />
++      ))}
++    </section>
++  );
++}
++
++function CategoryBlock({
++  restaurantId,
++  category,
++  onChanged,
++  run,
++}: {
++  restaurantId: string;
++  category: Category;
++  onChanged: () => void;
++  run: (fn: () => Promise<void>) => Promise<void>;
++}) {
++  const products = category.products ?? [];
++  const [p, setP] = useState({ name: "", price: "", prep: "", description: "", image_url: "" });
++
++  return (
++    <div className="rounded border p-4">
++      <div className="mb-3 flex items-center justify-between">
++        <h3 className="font-semibold">{category.name}</h3>
++        <button
++          onClick={() =>
++            run(async () => {
++              await api(`/menu-categories/${category.id}`, { method: "DELETE" });
++              onChanged();
++            })
++          }
++          className="text-sm text-red-600"
++        >
++          Delete category
++        </button>
++      </div>
++
++      <ul className="mb-4 flex flex-col gap-2">
++        {products.map((prod) => (
++          <ProductRow key={prod.id} product={prod} onChanged={onChanged} run={run} />
++        ))}
++      </ul>
++
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          run(async () => {
++            await api(`/restaurants/${restaurantId}/products`, {
++              method: "POST",
++              body: JSON.stringify({
++                category_id: category.id,
++                name: p.name,
++                price: Number(p.price),
++                preparation_time_minutes: p.prep ? Number(p.prep) : 0,
++                description: p.description || null,
++                image_url: p.image_url || null,
++              }),
++            });
++            setP({ name: "", price: "", prep: "", description: "", image_url: "" });
++            onChanged();
++          });
++        }}
++        className="grid grid-cols-2 gap-2"
++      >
++        <input placeholder="Product name" required value={p.name}
++          onChange={(e) => setP({ ...p, name: e.target.value })} className="rounded border px-2 py-1" />
++        <input placeholder="Price" type="number" step="0.01" min="0.01" required value={p.price}
++          onChange={(e) => setP({ ...p, price: e.target.value })} className="rounded border px-2 py-1" />
++        <input placeholder="Prep time (min)" type="number" min="0" value={p.prep}
++          onChange={(e) => setP({ ...p, prep: e.target.value })} className="rounded border px-2 py-1" />
++        <input placeholder="Image URL" value={p.image_url}
++          onChange={(e) => setP({ ...p, image_url: e.target.value })} className="rounded border px-2 py-1" />
++        <input placeholder="Description" value={p.description}
++          onChange={(e) => setP({ ...p, description: e.target.value })} className="col-span-2 rounded border px-2 py-1" />
++        <button className="col-span-2 rounded bg-black px-3 py-1 text-white">Add product</button>
++      </form>
++    </div>
++  );
++}
++
++function ProductRow({
++  product,
++  onChanged,
++  run,
++}: {
++  product: Product;
++  onChanged: () => void;
++  run: (fn: () => Promise<void>) => Promise<void>;
++}) {
++  return (
++    <li className="flex items-center justify-between rounded bg-zinc-50 px-3 py-2">
++      <div>
++        <p className="font-medium">{product.name}</p>
++        <p className="text-sm text-zinc-500">
++          {product.price} EGP · {product.preparation_time_minutes} min
++        </p>
++      </div>
++      <div className="flex gap-3 text-sm">
++        <button
++          onClick={() =>
++            run(async () => {
++              await api(`/products/${product.id}/availability`, {
++                method: "PATCH",
++                body: JSON.stringify({ is_available: !product.is_available }),
++              });
++              onChanged();
++            })
++          }
++        >
++          {product.is_available ? "Available" : "Unavailable"}
++        </button>
++        <button
++          className="text-red-600"
++          onClick={() =>
++            run(async () => {
++              await api(`/products/${product.id}`, { method: "DELETE" });
++              onChanged();
++            })
++          }
++        >
++          Delete
++        </button>
++      </div>
++    </li>
++  );
++}
+diff --git a/frontend/restaurant/src/app/login/page.tsx b/frontend/restaurant/src/app/login/page.tsx
+new file mode 100644
+index 0000000..963ea32
+--- /dev/null
++++ b/frontend/restaurant/src/app/login/page.tsx
+@@ -0,0 +1,62 @@
++"use client";
++
++import { FormEvent, useState } from "react";
++import { useRouter } from "next/navigation";
++import { api, ApiError } from "@/lib/api";
++
++export default function LoginPage() {
++  const router = useRouter();
++  const [email, setEmail] = useState("");
++  const [password, setPassword] = useState("");
++  const [error, setError] = useState<string | null>(null);
++  const [loading, setLoading] = useState(false);
++
++  async function onSubmit(e: FormEvent) {
++    e.preventDefault();
++    setError(null);
++    setLoading(true);
++    try {
++      await api("/auth/login", {
++        method: "POST",
++        body: JSON.stringify({ email, password }),
++      });
++      router.push("/dashboard");
++    } catch (err) {
++      setError(err instanceof ApiError ? err.message : "Something went wrong");
++    } finally {
++      setLoading(false);
++    }
++  }
++
++  return (
++    <div className="mx-auto mt-24 w-full max-w-sm p-6">
++      <h1 className="mb-6 text-2xl font-semibold">Restaurant login</h1>
++      <form onSubmit={onSubmit} className="flex flex-col gap-4">
++        <input
++          type="email"
++          placeholder="Email"
++          value={email}
++          onChange={(e) => setEmail(e.target.value)}
++          required
++          className="rounded border px-3 py-2"
++        />
++        <input
++          type="password"
++          placeholder="Password"
++          value={password}
++          onChange={(e) => setPassword(e.target.value)}
++          required
++          className="rounded border px-3 py-2"
++        />
++        {error && <p className="text-sm text-red-600">{error}</p>}
++        <button
++          type="submit"
++          disabled={loading}
++          className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
++        >
++          {loading ? "Logging in..." : "Log in"}
++        </button>
++      </form>
++    </div>
++  );
++}
+diff --git a/frontend/restaurant/src/app/page.tsx b/frontend/restaurant/src/app/page.tsx
+index c887311..a74cb27 100644
+--- a/frontend/restaurant/src/app/page.tsx
++++ b/frontend/restaurant/src/app/page.tsx
+@@ -1,69 +1,5 @@
+-import Image from "next/image";
++import { redirect } from "next/navigation";
+ 
+ export default function Home() {
+-  return (
+-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
+-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
+-        <Image
+-          className="dark:invert h-5 w-[100px]"
+-          src="/next.svg"
+-          alt="Next.js logo"
+-          width={100}
+-          height={20}
+-          priority
+-        />
+-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
+-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
+-            To get started, edit the{" "}
+-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
+-              page.tsx
+-            </code>{" "}
+-            file.
+-          </h1>
+-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
+-            Looking for a starting point or more instructions? Head over to{" "}
+-            <a
+-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+-              className="font-medium text-zinc-950 dark:text-zinc-50"
+-            >
+-              Templates
+-            </a>{" "}
+-            or the{" "}
+-            <a
+-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+-              className="font-medium text-zinc-950 dark:text-zinc-50"
+-            >
+-              Learning
+-            </a>{" "}
+-            center.
+-          </p>
+-        </div>
+-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
+-          <a
+-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
+-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+-            target="_blank"
+-            rel="noopener noreferrer"
+-          >
+-            <Image
+-              className="dark:invert h-[14px] w-4"
+-              src="/vercel.svg"
+-              alt="Vercel logomark"
+-              width={16}
+-              height={14}
+-            />
+-            Deploy Now
+-          </a>
+-          <a
+-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
+-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+-            target="_blank"
+-            rel="noopener noreferrer"
+-          >
+-            Documentation
+-          </a>
+-        </div>
+-      </main>
+-    </div>
+-  );
++  redirect("/dashboard");
+ }
+diff --git a/frontend/restaurant/src/lib/api.ts b/frontend/restaurant/src/lib/api.ts
+new file mode 100644
+index 0000000..d5fb5f3
+--- /dev/null
++++ b/frontend/restaurant/src/lib/api.ts
+@@ -0,0 +1,67 @@
++const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
++
++export class ApiError extends Error {
++  status: number;
++  constructor(status: number, message: string) {
++    super(message);
++    this.status = status;
++  }
++}
++
++// Auth is cookie based (access_token / refresh_token), so every request
++// must send credentials.
++export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
++  const res = await fetch(`${API_URL}/api${path}`, {
++    ...init,
++    credentials: "include",
++    headers: {
++      "Content-Type": "application/json",
++      ...(init.headers ?? {}),
++    },
++  });
++
++  if (res.status === 204) return undefined as T;
++
++  const data = await res.json().catch(() => ({}));
++  if (!res.ok) {
++    throw new ApiError(res.status, data.error ?? `Request failed (${res.status})`);
++  }
++  return data as T;
++}
++
++export type Category = {
++  id: string;
++  name: string;
++  description: string | null;
++  image_url: string | null;
++  sort_order: number;
++  is_active: boolean;
++  products?: Product[];
++};
++
++export type Product = {
++  id: string;
++  category_id: string;
++  name: string;
++  description: string | null;
++  price: number;
++  image_url: string | null;
++  preparation_time_minutes: number;
++  is_available: boolean;
++};
++
++export type Restaurant = {
++  id: string;
++  name: string;
++  description: string | null;
++  logo_url: string | null;
++  cover_image_url: string | null;
++  phone: string;
++  email: string | null;
++  status: string;
++  is_open: boolean;
++  city: string;
++  area: string;
++  street: string;
++  building_number: string | null;
++};
+-- 
+2.43.0
+
