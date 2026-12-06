@@ -1,7 +1,23 @@
+
 import Image from "next/image";
+import { connection } from "next/server";
 import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 
 import { Link } from "@/i18n/navigation";
+
+async function getCurrentYear() {
+  "use cache";
+
+  return new Date().getFullYear();
+}
+
+async function Copyright() {
+  const t = await getTranslations("footer");
+  const year = await getCurrentYear();
+
+  return <p>{t("copyright", { year })}</p>;
+}
 
 export default function Footer() {
   const t = useTranslations("footer");
@@ -9,8 +25,13 @@ export default function Footer() {
   return (
     <footer className="mt-auto bg-[#24201C] text-[#F5F0E8]">
       <div className="mx-auto grid max-w-[1180px] gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr] md:py-14">
+        {/* Brand */}
         <div className="max-w-sm">
-          <Link href="/" aria-label={t("homeLink")} className="inline-flex">
+          <Link
+            href="/"
+            aria-label={t("homeLink")}
+            className="inline-flex"
+          >
             <Image
               src="/logo.png"
               alt="Sator"
@@ -19,15 +40,18 @@ export default function Footer() {
               className="brightness-0 invert"
             />
           </Link>
+
           <p className="mt-5 text-sm leading-7 text-[#F5F0E8]/65">
             {t("description")}
           </p>
         </div>
 
+        {/* Navigation */}
         <nav aria-label={t("navigationTitle")}>
           <h2 className="text-sm font-black text-white">
             {t("navigationTitle")}
           </h2>
+
           <ul className="mt-4 space-y-3">
             <li>
               <Link
@@ -37,6 +61,7 @@ export default function Footer() {
                 {t("home")}
               </Link>
             </li>
+
             <li>
               <Link
                 href="/restaurants"
@@ -48,8 +73,12 @@ export default function Footer() {
           </ul>
         </nav>
 
+        {/* Legal */}
         <nav aria-label={t("legalTitle")}>
-          <h2 className="text-sm font-black text-white">{t("legalTitle")}</h2>
+          <h2 className="text-sm font-black text-white">
+            {t("legalTitle")}
+          </h2>
+
           <ul className="mt-4 space-y-3">
             <li>
               <Link
@@ -59,6 +88,7 @@ export default function Footer() {
                 {t("terms")}
               </Link>
             </li>
+
             <li>
               <Link
                 href="/privacy"
@@ -71,9 +101,10 @@ export default function Footer() {
         </nav>
       </div>
 
+      {/* Copyright */}
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-[1180px] flex-col gap-2 px-5 py-5 text-xs text-[#F5F0E8]/50 sm:px-8 sm:flex-row sm:items-center sm:justify-center">
-          <p>{t("copyright", { year: new Date().getFullYear() })}</p>
+        <div className="mx-auto flex max-w-[1180px] flex-col items-center gap-2 px-5 py-5 text-xs text-[#F5F0E8]/50 sm:px-8">
+          <Copyright />
         </div>
       </div>
     </footer>
