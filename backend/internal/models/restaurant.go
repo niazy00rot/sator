@@ -15,7 +15,9 @@ type Restaurant struct {
 	Name           string  `gorm:"type:varchar(150);not null" json:"name"`
 	Description    *string `gorm:"type:text" json:"description"`
 	LogoURL        *string `gorm:"type:text" json:"logo_url"`
+	LogoPublicID   *string `gorm:"type:varchar(255)" json:"-"`
 	CoverImageURL  *string `gorm:"type:text" json:"cover_image_url"`
+	CoverPublicID  *string `gorm:"type:varchar(255)" json:"-"`
 	Phone          string  `gorm:"type:varchar(20);not null" json:"phone"`
 	Email          *string `gorm:"type:varchar(255)" json:"email"`
 	Status         string  `gorm:"type:varchar(30);not null;default:pending" json:"status"`

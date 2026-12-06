@@ -32,20 +32,21 @@ func main() {
 
 	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, roleRepo)
 	authzSvc := service.NewAuthorizationService(authzRepo)
-	restaurantSvc := service.NewRestaurantService(restaurantRepo)
 
-	// Product image upload is optional: without the Cloudinary env vars
+	// Image upload is optional: without the Cloudinary env vars
 	// the server still starts, and image endpoints answer 503.
 	uploader, err := service.NewCloudinaryUploaderFromEnv()
 	if err != nil {
-		log.Printf("WARNING: product image upload disabled: %v", err)
+		log.Printf("WARNING: image upload disabled: %v", err)
 	} else {
 		log.Println("Cloudinary image upload enabled")
 	}
+	restaurantSvc := service.NewRestaurantService(restaurantRepo, uploader)
 	menuSvc := service.NewMenuService(restaurantRepo, menuRepo, uploader)
 	cartSvc := service.NewCartService(cartRepo, menuRepo, restaurantRepo, orderRepo)
 	orderSvc := service.NewOrderService(orderRepo, menuRepo, restaurantRepo)
 	deliverySvc := service.NewDeliveryService(orderRepo)
+	driverSvc := service.NewDriverService(userRepo)
 
 	authCtrl := controller.NewAuthController(authSvc)
 	restaurantCtrl := controller.NewRestaurantController(restaurantSvc, authzSvc)
@@ -53,6 +54,7 @@ func main() {
 	cartCtrl := controller.NewCartController(cartSvc, authzSvc)
 	orderCtrl := controller.NewOrderController(orderSvc, authzSvc)
 	deliveryCtrl := controller.NewDeliveryController(deliverySvc, authzSvc)
+	driverCtrl := controller.NewDriverController(driverSvc, authzSvc)
 
 	router := gin.Default()
 	router.Use(middleware.CORS())
@@ -71,6 +73,7 @@ func main() {
 	route.RegisterCartRoutes(api, cartCtrl, authzSvc)
 	route.RegisterOrderRoutes(api, orderCtrl, authzSvc)
 	route.RegisterDeliveryRoutes(api, deliveryCtrl, authzSvc)
+	route.RegisterDriverRoutes(api, driverCtrl, authzSvc)
 
 	port := os.Getenv("PORT")
 	if port == "" {

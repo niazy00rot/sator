@@ -28,6 +28,11 @@ func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantCont
 		priv.PATCH("/restaurants/:id/open", h.SetOpen)
 		priv.PATCH("/restaurants/:id/status", isAdmin, h.UpdateStatus)
 
+		priv.POST("/restaurants/:id/logo", h.UploadLogo)
+		priv.DELETE("/restaurants/:id/logo", h.DeleteLogo)
+		priv.POST("/restaurants/:id/cover", h.UploadCover)
+		priv.DELETE("/restaurants/:id/cover", h.DeleteCover)
+
 		priv.POST("/restaurant-categories", isAdmin, h.CreateCategory)
 		priv.DELETE("/restaurant-categories/:id", isAdmin, h.DeleteCategory)
 	}

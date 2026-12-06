@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"mime/multipart"
 	"strings"
 
 	"sator.local/backend/internal/dto"
@@ -23,10 +24,15 @@ func canManage(a *Actor, r *models.Restaurant) bool {
 	return a != nil && (a.IsAdmin || r.OwnerID == a.UserID)
 }
 
-type RestaurantService struct{ repo *repository.RestaurantRepository }
+type RestaurantService struct {
+	repo *repository.RestaurantRepository
+	// uploader is nil when Cloudinary is not configured; image upload
+	// endpoints then answer 503 instead of failing at startup.
+	uploader *CloudinaryUploader
+}
 
-func NewRestaurantService(repo *repository.RestaurantRepository) *RestaurantService {
-	return &RestaurantService{repo: repo}
+func NewRestaurantService(repo *repository.RestaurantRepository, uploader *CloudinaryUploader) *RestaurantService {
+	return &RestaurantService{repo: repo, uploader: uploader}
 }
 
 func (s *RestaurantService) get(ctx context.Context, id uuid.UUID) (*models.Restaurant, error) {
@@ -205,7 +211,117 @@ func (s *RestaurantService) Delete(ctx context.Context, id uuid.UUID, actor Acto
 	if !canManage(&actor, r) {
 		return ErrForbidden
 	}
-	return mapRepoErr(s.repo.Delete(ctx, id))
+	if err := mapRepoErr(s.repo.Delete(ctx, id)); err != nil {
+		return err
+	}
+	// Best effort: removing the restaurant's images from Cloudinary.
+	if s.uploader != nil {
+		_ = s.uploader.DeleteImage(ctx, strVal(r.LogoPublicID))
+		_ = s.uploader.DeleteImage(ctx, strVal(r.CoverPublicID))
+	}
+	return nil
+}
+
+// ---------- restaurant images ----------
+
+type restaurantImageKind int
+
+const (
+	imageKindLogo restaurantImageKind = iota
+	imageKindCover
+)
+
+// UploadLogo uploads a new logo for the restaurant, replacing the
+// previous one (its Cloudinary file is deleted). Only the restaurant
+// owner or an admin can do this.
+func (s *RestaurantService) UploadLogo(ctx context.Context, id uuid.UUID, actor Actor, fh *multipart.FileHeader) (*models.Restaurant, error) {
+	return s.uploadImage(ctx, id, actor, fh, imageKindLogo)
+}
+
+// DeleteLogo removes the restaurant's logo (URL cleared in the DB,
+// file deleted from Cloudinary).
+func (s *RestaurantService) DeleteLogo(ctx context.Context, id uuid.UUID, actor Actor) (*models.Restaurant, error) {
+	return s.deleteImage(ctx, id, actor, imageKindLogo)
+}
+
+// UploadCover uploads a new cover image for the restaurant, replacing
+// the previous one (its Cloudinary file is deleted). Only the restaurant
+// owner or an admin can do this.
+func (s *RestaurantService) UploadCover(ctx context.Context, id uuid.UUID, actor Actor, fh *multipart.FileHeader) (*models.Restaurant, error) {
+	return s.uploadImage(ctx, id, actor, fh, imageKindCover)
+}
+
+// DeleteCover removes the restaurant's cover image (URL cleared in the
+// DB, file deleted from Cloudinary).
+func (s *RestaurantService) DeleteCover(ctx context.Context, id uuid.UUID, actor Actor) (*models.Restaurant, error) {
+	return s.deleteImage(ctx, id, actor, imageKindCover)
+}
+
+func (s *RestaurantService) uploadImage(ctx context.Context, id uuid.UUID, actor Actor, fh *multipart.FileHeader, kind restaurantImageKind) (*models.Restaurant, error) {
+	if s.uploader == nil {
+		return nil, ErrImageUploadNotConfigured
+	}
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !canManage(&actor, r) {
+		return nil, ErrForbidden
+	}
+	url, publicID, err := s.uploader.UploadImageTo(ctx, fh, restaurantImageFolder)
+	if err != nil {
+		return nil, err
+	}
+	var oldPublicID string
+	switch kind {
+	case imageKindLogo:
+		oldPublicID = strVal(r.LogoPublicID)
+		r.LogoURL = &url
+		r.LogoPublicID = &publicID
+	case imageKindCover:
+		oldPublicID = strVal(r.CoverPublicID)
+		r.CoverImageURL = &url
+		r.CoverPublicID = &publicID
+	}
+	if err := s.repo.Update(ctx, r, nil); err != nil {
+		// Roll back the orphan upload; the DB still points at the old image.
+		_ = s.uploader.DeleteImage(ctx, publicID)
+		return nil, mapRepoErr(err)
+	}
+	if oldPublicID != "" {
+		_ = s.uploader.DeleteImage(ctx, oldPublicID)
+	}
+	// Re-fetch so the returned UpdatedAt is fresh.
+	return s.get(ctx, id)
+}
+
+func (s *RestaurantService) deleteImage(ctx context.Context, id uuid.UUID, actor Actor, kind restaurantImageKind) (*models.Restaurant, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !canManage(&actor, r) {
+		return nil, ErrForbidden
+	}
+	var oldPublicID string
+	switch kind {
+	case imageKindLogo:
+		oldPublicID = strVal(r.LogoPublicID)
+		r.LogoURL = nil
+		r.LogoPublicID = nil
+	case imageKindCover:
+		oldPublicID = strVal(r.CoverPublicID)
+		r.CoverImageURL = nil
+		r.CoverPublicID = nil
+	}
+	if err := s.repo.Update(ctx, r, nil); err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if s.uploader != nil && oldPublicID != "" {
+		_ = s.uploader.DeleteImage(ctx, oldPublicID)
+	}
+	// Re-fetch so the returned UpdatedAt is fresh.
+	return s.get(ctx, id)
 }
 
 

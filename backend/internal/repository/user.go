@@ -39,3 +39,21 @@ func (r *UserRepo)FindByEmail(ctx context.Context,email string)(*models.User,err
 	}
 	return &user,nil
 }
+
+// ListByRole returns active users holding the given role, ordered by name.
+func (r *UserRepo) ListByRole(ctx context.Context, roleName string, offset, limit int) ([]models.User, int64, error) {
+	q := r.db.WithContext(ctx).Model(&models.User{}).
+		Joins("JOIN roles ON roles.id = users.role_id").
+		Where("roles.name = ? AND users.is_active = ?", roleName, true)
+
+	var total int64
+	if err := q.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, translate(err)
+	}
+
+	var users []models.User
+	if err := q.Preload("Role").Order("users.name ASC").Offset(offset).Limit(limit).Find(&users).Error; err != nil {
+		return nil, 0, translate(err)
+	}
+	return users, total, nil
+}

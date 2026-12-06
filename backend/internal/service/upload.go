@@ -14,20 +14,23 @@ import (
 )
 
 const (
-	// maxProductImageBytes is the largest accepted product image.
-	maxProductImageBytes = 5 << 20 // 5MB
+	// maxImageBytes is the largest accepted image.
+	maxImageBytes = 5 << 20 // 5MB
 
 	// productImageFolder is the Cloudinary folder product images are stored in.
 	productImageFolder = "sator/products"
+
+	// restaurantImageFolder is the Cloudinary folder restaurant logos and covers are stored in.
+	restaurantImageFolder = "sator/restaurants"
 )
 
-var allowedProductImageTypes = map[string]bool{
+var allowedImageTypes = map[string]bool{
 	"image/jpeg": true,
 	"image/png":  true,
 	"image/webp": true,
 }
 
-// CloudinaryUploader uploads and deletes product images on Cloudinary.
+// CloudinaryUploader uploads and deletes images on Cloudinary.
 type CloudinaryUploader struct {
 	cld *cloudinary.Cloudinary
 }
@@ -48,10 +51,10 @@ func NewCloudinaryUploaderFromEnv() (*CloudinaryUploader, error) {
 	return &CloudinaryUploader{cld: cld}, nil
 }
 
-// UploadImage validates an uploaded file and stores it on Cloudinary,
-// returning the secure URL and the public ID.
-func (u *CloudinaryUploader) UploadImage(ctx context.Context, fh *multipart.FileHeader) (string, string, error) {
-	if fh.Size > maxProductImageBytes {
+// UploadImageTo validates an uploaded file and stores it on Cloudinary
+// under the given folder, returning the secure URL and the public ID.
+func (u *CloudinaryUploader) UploadImageTo(ctx context.Context, fh *multipart.FileHeader, folder string) (string, string, error) {
+	if fh.Size > maxImageBytes {
 		return "", "", fmt.Errorf("%w: image must be at most 5MB", ErrInvalidInput)
 	}
 	f, err := fh.Open()
@@ -62,21 +65,21 @@ func (u *CloudinaryUploader) UploadImage(ctx context.Context, fh *multipart.File
 
 	// Read the file once, capped at the limit, so a lying Content-Length
 	// cannot make us upload more than allowed.
-	data, err := io.ReadAll(io.LimitReader(f, maxProductImageBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, maxImageBytes+1))
 	if err != nil {
 		return "", "", fmt.Errorf("read uploaded file: %w", err)
 	}
-	if len(data) > maxProductImageBytes {
+	if len(data) > maxImageBytes {
 		return "", "", fmt.Errorf("%w: image must be at most 5MB", ErrInvalidInput)
 	}
 	// Sniff the real content type from the bytes, not the client-sent header.
-	if !allowedProductImageTypes[http.DetectContentType(data)] {
+	if !allowedImageTypes[http.DetectContentType(data)] {
 		return "", "", fmt.Errorf("%w: image must be JPEG, PNG or WebP", ErrInvalidInput)
 	}
 
 	noOverwrite := false
 	res, err := u.cld.Upload.Upload(ctx, data, uploader.UploadParams{
-		Folder:         productImageFolder,
+		Folder:         folder,
 		PublicID:       uuid.NewString(),
 		ResourceType:   "image",
 		UniqueFilename: &noOverwrite,
@@ -86,6 +89,12 @@ func (u *CloudinaryUploader) UploadImage(ctx context.Context, fh *multipart.File
 		return "", "", fmt.Errorf("upload image to Cloudinary: %w", err)
 	}
 	return res.SecureURL, res.PublicID, nil
+}
+
+// UploadImage validates an uploaded file and stores it on Cloudinary
+// under the product folder, returning the secure URL and the public ID.
+func (u *CloudinaryUploader) UploadImage(ctx context.Context, fh *multipart.FileHeader) (string, string, error) {
+	return u.UploadImageTo(ctx, fh, productImageFolder)
 }
 
 // DeleteImage removes an image from Cloudinary by public ID. Best effort:

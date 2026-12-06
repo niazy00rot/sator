@@ -17,7 +17,7 @@ var (
 
 	// ErrImageUploadNotConfigured is returned when the Cloudinary
 	// environment variables are missing and image upload is disabled.
-	ErrImageUploadNotConfigured = errors.New("product image upload is not configured")
+	ErrImageUploadNotConfigured = errors.New("image upload is not configured")
 )
 
 type Actor struct {

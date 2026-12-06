@@ -186,6 +186,90 @@ func (h *RestaurantController) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ---------- restaurant images ----------
+
+// UploadLogo handles multipart logo upload for a restaurant.
+// The file comes in the "image" form field.
+func (h *RestaurantController) UploadLogo(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	fh, err := c.FormFile("image")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "image file is required (multipart field \"image\")"})
+		return
+	}
+	r, err := h.svc.UploadLogo(c.Request.Context(), id, actor, fh)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+}
+
+func (h *RestaurantController) DeleteLogo(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	r, err := h.svc.DeleteLogo(c.Request.Context(), id, actor)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+}
+
+// UploadCover handles multipart cover image upload for a restaurant.
+// The file comes in the "image" form field.
+func (h *RestaurantController) UploadCover(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	fh, err := c.FormFile("image")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "image file is required (multipart field \"image\")"})
+		return
+	}
+	r, err := h.svc.UploadCover(c.Request.Context(), id, actor, fh)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+}
+
+func (h *RestaurantController) DeleteCover(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	r, err := h.svc.DeleteCover(c.Request.Context(), id, actor)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+}
+
 
 func (h *RestaurantController) ListCategories(c *gin.Context) {
 	cats, err := h.svc.ListCategories(c.Request.Context())
