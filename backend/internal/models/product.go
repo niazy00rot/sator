@@ -21,6 +21,7 @@ type Product struct {
 	Description            *string `gorm:"type:text" json:"description"`
 	Price                  float64 `gorm:"type:numeric(12,2);not null" json:"price"`
 	ImageURL               *string `gorm:"type:text" json:"image_url"`
+	ImagePublicID          *string `gorm:"type:varchar(255)" json:"-"`
 	PreparationTimeMinutes int     `gorm:"not null;default:0" json:"preparation_time_minutes"`
 	IsAvailable            bool    `gorm:"not null;default:true" json:"is_available"`
 

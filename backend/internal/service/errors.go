@@ -14,6 +14,10 @@ var (
 	ErrForbidden    = errors.New("you do not have access to this resource")
 	ErrInvalidInput = errors.New("invalid input")
 	ErrConflict     = errors.New("conflict")
+
+	// ErrImageUploadNotConfigured is returned when the Cloudinary
+	// environment variables are missing and image upload is disabled.
+	ErrImageUploadNotConfigured = errors.New("product image upload is not configured")
 )
 
 type Actor struct {

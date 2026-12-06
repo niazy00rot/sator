@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime/multipart"
 	"strings"
 
 	"sator.local/backend/internal/dto"
@@ -16,10 +17,13 @@ import (
 type MenuService struct {
 	restaurants *repository.RestaurantRepository
 	menu        *repository.MenuRepository
+	// uploader is nil when Cloudinary is not configured; image upload
+	// endpoints then answer 503 instead of failing at startup.
+	uploader *CloudinaryUploader
 }
 
-func NewMenuService(restaurants *repository.RestaurantRepository, menu *repository.MenuRepository) *MenuService {
-	return &MenuService{restaurants: restaurants, menu: menu}
+func NewMenuService(restaurants *repository.RestaurantRepository, menu *repository.MenuRepository, uploader *CloudinaryUploader) *MenuService {
+	return &MenuService{restaurants: restaurants, menu: menu, uploader: uploader}
 }
 
 func (s *MenuService) visibleRestaurant(ctx context.Context, id uuid.UUID, actor *Actor) (*models.Restaurant, bool, error) {
@@ -300,5 +304,78 @@ func (s *MenuService) DeleteProduct(ctx context.Context, id uuid.UUID, actor Act
 	if _, err := s.manageableRestaurant(ctx, p.RestaurantID, actor); err != nil {
 		return err
 	}
-	return mapRepoErr(s.menu.DeleteProduct(ctx, id))
+	if err := mapRepoErr(s.menu.DeleteProduct(ctx, id)); err != nil {
+		return err
+	}
+	// Best effort: removing the product's image from Cloudinary.
+	if s.uploader != nil {
+		_ = s.uploader.DeleteImage(ctx, strVal(p.ImagePublicID))
+	}
+	return nil
+}
+
+// ---------- product images ----------
+
+// UploadProductImage uploads a new image for the product, replacing the
+// previous one (its Cloudinary file is deleted). Only the restaurant
+// owner or an admin can do this.
+func (s *MenuService) UploadProductImage(ctx context.Context, id uuid.UUID, actor Actor, fh *multipart.FileHeader) (*models.Product, error) {
+	if s.uploader == nil {
+		return nil, ErrImageUploadNotConfigured
+	}
+	p, err := s.menu.FindProductByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if _, err := s.manageableRestaurant(ctx, p.RestaurantID, actor); err != nil {
+		return nil, err
+	}
+	url, publicID, err := s.uploader.UploadImage(ctx, fh)
+	if err != nil {
+		return nil, err
+	}
+	oldPublicID := strVal(p.ImagePublicID)
+	p.ImageURL = &url
+	p.ImagePublicID = &publicID
+	if err := s.menu.UpdateProduct(ctx, p); err != nil {
+		// Roll back the orphan upload; the DB still points at the old image.
+		_ = s.uploader.DeleteImage(ctx, publicID)
+		return nil, mapRepoErr(err)
+	}
+	if oldPublicID != "" {
+		_ = s.uploader.DeleteImage(ctx, oldPublicID)
+	}
+	// Re-fetch so the returned UpdatedAt is fresh.
+	fresh, err := s.menu.FindProductByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	return fresh, nil
+}
+
+// DeleteProductImage removes the product's image (URL cleared in the DB,
+// file deleted from Cloudinary).
+func (s *MenuService) DeleteProductImage(ctx context.Context, id uuid.UUID, actor Actor) (*models.Product, error) {
+	p, err := s.menu.FindProductByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if _, err := s.manageableRestaurant(ctx, p.RestaurantID, actor); err != nil {
+		return nil, err
+	}
+	oldPublicID := strVal(p.ImagePublicID)
+	p.ImageURL = nil
+	p.ImagePublicID = nil
+	if err := s.menu.UpdateProduct(ctx, p); err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if s.uploader != nil && oldPublicID != "" {
+		_ = s.uploader.DeleteImage(ctx, oldPublicID)
+	}
+	// Re-fetch so the returned UpdatedAt is fresh.
+	fresh, err := s.menu.FindProductByID(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	return fresh, nil
 }

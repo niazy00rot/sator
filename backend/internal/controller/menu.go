@@ -238,3 +238,46 @@ func (h *MenuController) DeleteProduct(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+
+// ---------- product images ----------
+
+// UploadProductImage handles multipart image upload for a product.
+// The file comes in the "image" form field.
+func (h *MenuController) UploadProductImage(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	fh, err := c.FormFile("image")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "image file is required (multipart field \"image\")"})
+		return
+	}
+	p, err := h.svc.UploadProductImage(c.Request.Context(), id, actor, fh)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.NewProductResponse(p))
+}
+
+func (h *MenuController) DeleteProductImage(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	p, err := h.svc.DeleteProductImage(c.Request.Context(), id, actor)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.NewProductResponse(p))
+}

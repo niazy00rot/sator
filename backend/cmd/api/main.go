@@ -33,7 +33,16 @@ func main() {
 	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, roleRepo)
 	authzSvc := service.NewAuthorizationService(authzRepo)
 	restaurantSvc := service.NewRestaurantService(restaurantRepo)
-	menuSvc := service.NewMenuService(restaurantRepo, menuRepo)
+
+	// Product image upload is optional: without the Cloudinary env vars
+	// the server still starts, and image endpoints answer 503.
+	uploader, err := service.NewCloudinaryUploaderFromEnv()
+	if err != nil {
+		log.Printf("WARNING: product image upload disabled: %v", err)
+	} else {
+		log.Println("Cloudinary image upload enabled")
+	}
+	menuSvc := service.NewMenuService(restaurantRepo, menuRepo, uploader)
 	cartSvc := service.NewCartService(cartRepo, menuRepo, restaurantRepo, orderRepo)
 	orderSvc := service.NewOrderService(orderRepo, menuRepo, restaurantRepo)
 	deliverySvc := service.NewDeliveryService(orderRepo)

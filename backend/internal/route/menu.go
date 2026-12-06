@@ -26,5 +26,8 @@ func RegisterMenuRoutes(api *gin.RouterGroup, h *controller.MenuController) {
 		priv.PUT("/products/:id", h.UpdateProduct)
 		priv.PATCH("/products/:id/availability", h.SetAvailability)
 		priv.DELETE("/products/:id", h.DeleteProduct)
+
+		priv.POST("/products/:id/image", h.UploadProductImage)
+		priv.DELETE("/products/:id/image", h.DeleteProductImage)
 	}
 }
