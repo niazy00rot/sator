@@ -14,9 +14,9 @@ The platform consists of four main applications, each designed for a specific ty
 
 | Application | Technologies |
 |---|---|
-| Customer App | Flutter, Dart |
+| Customer App | React Native |
 | Customer Dashboard | Next.js, TypeScript, Tailwind CSS |
-| Delivery App | Flutter, Dart |
+| Delivery App | React Native |
 | Restaurant Dashboard | Next.js, TypeScript, Tailwind CSS |
 | Admin Dashboard | Next.js, TypeScript, Tailwind CSS |
 
@@ -160,7 +160,3 @@ go run .\seed.go
 
 There is currently no standalone, non-destructive migration command. Do not
 run the seed command against a database whose existing data you need to keep.
-
-## Development Status
-
-**Sator** is currently under development. More details, features, and documentation will be added as the project progresses.
