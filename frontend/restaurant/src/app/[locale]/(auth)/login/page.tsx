@@ -13,7 +13,7 @@ import {
 import { useRouter } from "@/i18n/navigation";
 import LanguageSwitcher from "@/components/shared/LanguageSwitcher";
 import ThemeToggle from "@/components/shared/ThemeToggle";
-import { ApiError, login } from "@/lib/api";
+import { ApiError, getMe, login, logout } from "@/lib/api";
 
 type FormErrors = {
   email?: string;
@@ -71,6 +71,14 @@ export default function LoginPage() {
 
     try {
       await login(email, password);
+      // The backend does not have a separate restaurant login: any account can
+      // call /api/auth/login, so verify the role before entering.
+      const me = await getMe();
+      if (me.role !== "restaurant_owner") {
+        await logout().catch(() => undefined);
+        setError(t("notOwner"));
+        return;
+      }
       setSuccess(t("success"));
       setErrors({});
       form.reset();
