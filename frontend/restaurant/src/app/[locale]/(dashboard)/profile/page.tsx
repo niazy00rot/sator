@@ -14,6 +14,7 @@ import {
   updateRestaurant,
   uploadRestaurantCover,
   uploadRestaurantLogo,
+  validateImageFile,
   type UpdateRestaurantInput,
 } from "@/lib/api";
 
@@ -98,7 +99,7 @@ export default function ProfilePage() {
         await updateRestaurant(selected.id, input);
       } else {
         if (!formValue.name.trim() || !formValue.phone.trim() || !formValue.city.trim() || !formValue.area.trim() || !formValue.street.trim()) {
-          setError(tc("loadError"));
+          setError(t("missingFields"));
           return;
         }
         await createRestaurant({
@@ -143,6 +144,17 @@ export default function ProfilePage() {
 
   const handleImageUpload = async (kind: "logo" | "cover", file: File | undefined) => {
     if (!selected || !file) return;
+    // Reject a bad file before uploading it: the backend only accepts
+    // JPEG/PNG/WebP up to 5 MB and would reject it after a full upload.
+    const invalid = validateImageFile(file);
+    if (invalid === "too_large") {
+      setImageError(t("imageTooLarge"));
+      return;
+    }
+    if (invalid === "invalid_type") {
+      setImageError(t("imageInvalidType"));
+      return;
+    }
     setUploadingImage(kind);
     setImageError("");
     setNotice("");
@@ -156,7 +168,13 @@ export default function ProfilePage() {
       setForm(null);
       await refreshRestaurants();
     } catch (caught) {
-      setImageError(caught instanceof Error ? caught.message : tc("loadError"));
+      // 503 means the backend has no Cloudinary config: say so plainly
+      // instead of showing the raw backend error string.
+      if (caught instanceof ApiError && caught.status === 503) {
+        setImageError(t("imageUploadNotConfigured"));
+      } else {
+        setImageError(caught instanceof Error ? caught.message : tc("loadError"));
+      }
     } finally {
       setUploadingImage(null);
     }

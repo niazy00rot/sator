@@ -32,11 +32,22 @@ export default function DashboardPage() {
       setIsLoadingOrders(true);
       setOrdersError("");
       try {
-        // Summary over the most recent 100 orders of all owned restaurants.
-        const page = await listRestaurantOrders(undefined, 1, 100);
+        // Stats are computed from these orders, so load every page:
+        // the first page alone (100 orders) would undercount today /
+        // active orders and revenue once the restaurant has more than 100.
+        const all: Order[] = [];
+        let pageNumber = 1;
+        let totalCount = 0;
+        do {
+          const page = await listRestaurantOrders(undefined, pageNumber, 100);
+          totalCount = page.total;
+          all.push(...page.items);
+          pageNumber += 1;
+          if (page.items.length === 0) break;
+        } while (all.length < totalCount && pageNumber <= 20);
         if (active) {
-          setOrders(page.items);
-          setTotalOrders(page.total);
+          setOrders(all);
+          setTotalOrders(totalCount);
         }
       } catch (caught) {
         if (active) {

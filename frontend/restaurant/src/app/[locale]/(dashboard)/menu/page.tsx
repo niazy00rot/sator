@@ -14,6 +14,7 @@ import {
 
 import { useRestaurant } from "@/lib/restaurant-context";
 import {
+  ApiError,
   createMenuCategory,
   createProduct,
   deleteMenuCategory,
@@ -24,6 +25,7 @@ import {
   updateMenuCategory,
   updateProduct,
   uploadProductImage,
+  validateImageFile,
   type MenuCategory,
   type Product,
 } from "@/lib/api";
@@ -73,6 +75,7 @@ export default function MenuPage() {
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
   const [imageError, setImageError] = useState("");
+  const [formError, setFormError] = useState("");
 
   const load = useCallback(async () => {
     if (!selected) return;
@@ -155,10 +158,22 @@ export default function MenuPage() {
   const handleSaveProduct = () => {
     if (!selected || !productForm) return;
     const price = Number.parseFloat(productForm.price);
-    if (!productForm.name.trim() || Number.isNaN(price) || price <= 0) return;
     const preparation = productForm.preparationTime.trim()
       ? Number.parseInt(productForm.preparationTime, 10)
       : null;
+    // Don't fail silently: the Save button is enabled for prices like 0
+    // and for a bad preparation time, so an invalid form used to do
+    // nothing at all when clicked.
+    if (
+      !productForm.name.trim() ||
+      Number.isNaN(price) ||
+      price <= 0 ||
+      (preparation !== null && (Number.isNaN(preparation) || preparation < 0))
+    ) {
+      setFormError(t("invalidProduct"));
+      return;
+    }
+    setFormError("");
 
     void runMutation(async () => {
       if (editingProduct) {
@@ -198,6 +213,17 @@ export default function MenuPage() {
 
   const handleImageUpload = async (product: Product, file: File | undefined) => {
     if (!file) return;
+    // Reject a bad file before uploading it: the backend only accepts
+    // JPEG/PNG/WebP up to 5 MB and would reject it after a full upload.
+    const invalid = validateImageFile(file);
+    if (invalid === "too_large") {
+      setImageError(t("imageTooLarge"));
+      return;
+    }
+    if (invalid === "invalid_type") {
+      setImageError(t("imageInvalidType"));
+      return;
+    }
     setUploadingProductId(product.id);
     setImageError("");
     setNotice("");
@@ -206,7 +232,13 @@ export default function MenuPage() {
       setNotice(t("imageUploaded"));
       await load();
     } catch (caught) {
-      setImageError(caught instanceof Error ? caught.message : tc("loadError"));
+      // 503 means the backend has no Cloudinary config: say so plainly
+      // instead of showing the raw backend error string.
+      if (caught instanceof ApiError && caught.status === 503) {
+        setImageError(t("imageUploadNotConfigured"));
+      } else {
+        setImageError(caught instanceof Error ? caught.message : tc("loadError"));
+      }
     } finally {
       setUploadingProductId(null);
     }
@@ -357,6 +389,7 @@ export default function MenuPage() {
                     onClick={() => {
                       setProductForm(emptyProductForm(category.id));
                       setEditingProduct(null);
+                      setFormError("");
                     }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--primary-color)] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--primary-hover)]"
                   >
@@ -496,6 +529,7 @@ export default function MenuPage() {
                           type="button"
                           onClick={() => {
                             setEditingProduct(product);
+                            setFormError("");
                             setProductForm({
                               categoryId: product.category_id,
                               name: product.name,
@@ -664,6 +698,12 @@ export default function MenuPage() {
               <p className="text-xs leading-6 text-[var(--foreground)]/50">
                 {t("imageHint")} {t("uploadImage")}
               </p>
+
+              {formError && (
+                <p className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600">
+                  {formError}
+                </p>
+              )}
 
               <div className="flex gap-2">
                 <button

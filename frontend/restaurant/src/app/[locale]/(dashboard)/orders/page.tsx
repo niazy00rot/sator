@@ -24,12 +24,16 @@ export default function OrdersPage() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    setIsLoading(true);
+    setError("");
     try {
       const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE);
       setOrders(result.items);
       setTotal(result.total);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("loadError"));
+    } finally {
+      setIsLoading(false);
     }
   }, [statusFilter, page, t]);
 

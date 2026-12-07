@@ -47,7 +47,14 @@ async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
       payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
         ? payload.error
         : `Request failed (HTTP ${response.status})`;
-    throw new ApiError(response.status, message);
+    // Backend validation errors carry the useful detail separately
+    // (e.g. which field failed); surface it instead of the bare
+    // "validation failed" string.
+    const details =
+      payload && typeof payload === "object" && "details" in payload && typeof payload.details === "string"
+        ? payload.details
+        : "";
+    throw new ApiError(response.status, details ? `${message}: ${details}` : message);
   }
 
   return payload as T;
@@ -55,6 +62,23 @@ async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
 
 function apiUpload<T>(path: string, formData: FormData): Promise<T> {
   return apiFetch<T>(path, { method: "POST", body: formData });
+}
+
+// ---------- image uploads (mirror backend/internal/service/upload.go) ----------
+
+// Backend accepts JPEG, PNG and WebP only, at most 5 MB, sniffed from the
+// file bytes. Check up front so a bad file is rejected without uploading it.
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
+export function validateImageFile(file: File): "too_large" | "invalid_type" | null {
+  if (file.type && !(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+    return "invalid_type";
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return "too_large";
+  }
+  return null;
 }
 
 // ---------- shared types (mirror backend/internal/dto) ----------

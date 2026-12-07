@@ -256,7 +256,7 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
             <h2 className="text-lg font-black text-[var(--foreground)]">{t("actions")}</h2>
 
             {nextStatuses.length === 0 && !canRestaurantCancel(order.status) && order.status !== "ready" && (
-              <p className="mt-3 text-sm text-[var(--foreground)]/60">{tc("noResults")}</p>
+              <p className="mt-3 text-sm text-[var(--foreground)]/60">{t("noActions")}</p>
             )}
 
             <div className="mt-4 space-y-3">
@@ -272,7 +272,7 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
                 </button>
               ))}
 
-              {order.status === "ready" && (
+              {order.status === "ready" && !order.delivery_man_id && (
                 <>
                   {!showAssign ? (
                     <button
@@ -327,6 +327,12 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
                     </div>
                   )}
                 </>
+              )}
+
+              {/* A second assignment always fails on the backend (409:
+                  the delivery is already assigned), so don't offer it. */}
+              {order.status === "ready" && order.delivery_man_id && (
+                <p className="mt-3 text-sm text-[var(--foreground)]/60">{t("deliveryAssigned")}</p>
               )}
 
               {canRestaurantCancel(order.status) && (
