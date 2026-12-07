@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -78,7 +79,10 @@ func (u *CloudinaryUploader) UploadImageTo(ctx context.Context, fh *multipart.Fi
 	}
 
 	noOverwrite := false
-	res, err := u.cld.Upload.Upload(ctx, data, uploader.UploadParams{
+	// Cloudinary's Upload accepts a string (path/URL) or an io.Reader —
+	// NOT []byte, which it rejects with "invalid file parameter of
+	// unsupported type []uint8" (that was the live 500 on every upload).
+	res, err := u.cld.Upload.Upload(ctx, bytes.NewReader(data), uploader.UploadParams{
 		Folder:         folder,
 		PublicID:       uuid.NewString(),
 		ResourceType:   "image",
