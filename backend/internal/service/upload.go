@@ -92,6 +92,17 @@ func (u *CloudinaryUploader) UploadImageTo(ctx context.Context, fh *multipart.Fi
 	if err != nil {
 		return "", "", fmt.Errorf("upload image to Cloudinary: %w", err)
 	}
+	// Cloudinary's Go SDK does NOT return a Go error when Cloudinary
+	// itself rejects the upload: it unmarshals the error JSON into the
+	// result (res.Error.Message) and returns an empty SecureURL with a
+	// nil error. Without this check the caller would save "" as the
+	// image URL and report success while nothing was uploaded.
+	if res.SecureURL == "" {
+		if res.Error.Message != "" {
+			return "", "", fmt.Errorf("upload image to Cloudinary: %s", res.Error.Message)
+		}
+		return "", "", fmt.Errorf("upload image to Cloudinary: empty secure_url in response")
+	}
 	return res.SecureURL, res.PublicID, nil
 }
 
