@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { MdClose, MdPhoneAndroid } from "react-icons/md";
+import { usePathname } from "@/i18n/navigation";
 
 const mobileScreenQuery = "(max-width: 767px)";
 
@@ -17,6 +18,7 @@ function getIsSmallScreen() {
 }
 
 export default function MobileAppPrompt() {
+  const pathname = usePathname();
   const isSmallScreen = useSyncExternalStore(
     subscribeToMobileScreen,
     getIsSmallScreen,
@@ -25,7 +27,14 @@ export default function MobileAppPrompt() {
   const [isDismissed, setIsDismissed] = useState(false);
   const t = useTranslations("landing");
 
-  if (!isSmallScreen || isDismissed) return null;
+  if (
+    pathname === "/app" ||
+    pathname === "/delivery-app" ||
+    !isSmallScreen ||
+    isDismissed
+  ) {
+    return null;
+  }
 
   return (
     <aside
@@ -57,8 +66,7 @@ export default function MobileAppPrompt() {
               {t("appPrompt.description")}
             </p>
             <a
-              href="/sator.apk"
-              download="sator.apk"
+              href="https://satorgo.vercel.app/app"
               className="mt-3 inline-flex min-h-9 items-center justify-center rounded-full bg-[var(--primary-color)] px-4 text-xs font-bold text-white transition-colors hover:bg-[var(--primary-hover)]"
             >
               {t("appPrompt.download")}
