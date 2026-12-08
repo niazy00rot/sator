@@ -130,7 +130,10 @@ export default function DeliveriesScreen() {
         </View>
         <Link href="/profile" asChild>
           <TouchableOpacity
-            style={[styles.profileButton, { borderColor: theme.textSecondary }]}>
+            style={StyleSheet.flatten([
+              styles.profileButton,
+              { borderColor: theme.textSecondary },
+            ])}>
             <Text style={[styles.profileButtonText, { color: theme.text }]}>حسابي</Text>
           </TouchableOpacity>
         </Link>

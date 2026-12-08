@@ -12,6 +12,8 @@ func CORS() gin.HandlerFunc {
 	allowedOrigins := make(map[string]struct{})
 	configuredOrigins := strings.Join([]string{
 		"http://localhost:3000",
+		"http://localhost:8081",
+		"http://localhost:19006",
 		"https://satorgo.vercel.app",
 		"https://sator-restaurant.vercel.app",
 		os.Getenv("CORS_ALLOWED_ORIGINS"),
