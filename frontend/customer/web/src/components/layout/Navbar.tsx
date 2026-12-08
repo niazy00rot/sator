@@ -104,6 +104,9 @@ export default function Navbar() {
   const navItems = [
     { href: "/", label: t("home") },
     { href: "/restaurants", label: t("restaurants") },
+    ...(isAuthenticated === true
+      ? [{ href: "/orders", label: t("orders") }]
+      : []),
   ];
 
   return (

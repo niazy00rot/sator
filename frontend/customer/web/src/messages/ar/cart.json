@@ -25,6 +25,7 @@
   "confirmOrder": "تأكيد الطلب",
   "placingOrder": "جارٍ تنفيذ الطلب...",
   "orderSuccess": "تم إرسال طلبك بنجاح.",
+  "viewOrders": "عرض طلباتي",
   "orderNumber": "رقم الطلب",
   "orderStatus": "حالة الطلب",
   "orderPending": "بانتظار تأكيد المطعم",

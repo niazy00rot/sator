@@ -205,7 +205,7 @@ export default function CheckoutPage() {
             {t("loading")}
           </p>
         ) : orderConfirmation ? (
-          <section className="mt-8 max-w-2xl rounded-3xl border border-green-600/15 bg-[var(--surface-color)]/35 px-6 py-10 text-center">
+          <section className="mt-10 ml-auto mr-auto max-w-2xl rounded-3xl border border-green-600/15 bg-[var(--surface-color)]/35 px-6 py-10 text-center">
             <MdCheckCircle
               size={46}
               className="mx-auto text-green-600"
@@ -232,8 +232,14 @@ export default function CheckoutPage() {
               </p>
             )}
             <Link
-              href="/restaurants"
+              href="/orders"
               className="mt-6 inline-flex h-11 items-center rounded-full bg-[var(--primary-color)] px-5 text-sm font-bold text-white"
+            >
+              {t("viewOrders")}
+            </Link>
+            <Link
+              href="/restaurants"
+              className="ms-3 mt-6 inline-flex h-11 items-center rounded-full border border-[var(--foreground)]/10 px-5 text-sm font-bold text-[var(--foreground)]"
             >
               {t("browseRestaurants")}
             </Link>

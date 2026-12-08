@@ -25,6 +25,7 @@
   "confirmOrder": "Place order",
   "placingOrder": "Placing order...",
   "orderSuccess": "Your order has been placed.",
+  "viewOrders": "View my orders",
   "orderNumber": "Order number",
   "orderStatus": "Order status",
   "orderPending": "Waiting for restaurant confirmation",

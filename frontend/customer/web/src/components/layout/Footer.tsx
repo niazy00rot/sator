@@ -69,6 +69,14 @@ export default function Footer() {
                 {t("restaurants")}
               </Link>
             </li>
+            <li>
+              <Link
+                href="/orders"
+                className="text-sm text-[#F5F0E8]/65 transition-colors hover:text-[var(--primary-color)]"
+              >
+                {t("orders")}
+              </Link>
+            </li>
           </ul>
         </nav>
 
