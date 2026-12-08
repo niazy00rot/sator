@@ -13,6 +13,7 @@ Production links:
 - Sator customer app: [https://satorgo.vercel.app/app](https://satorgo.vercel.app/app)
 - Sator restaurant dashboard: [https://sator-restaurant.vercel.app](https://sator-restaurant.vercel.app)
 - Sator delivery app: [https://satorgo.vercel.app/delivery-app](https://satorgo.vercel.app/delivery-app)
+- Sator admin website: [https://sator-admin.vercel.app](https://sator-admin.vercel.app)
 
 ## Tech Stack
 
