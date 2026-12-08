@@ -4,6 +4,23 @@
     "description": "Enjoy a better food-ordering experience on Android.",
     "download": "Download app"
   },
+  "appDownloads": {
+    "customer": {
+      "appName": "Sator",
+      "eyebrow": "Sator app",
+      "title": "Everything you crave, closer to you",
+      "description": "Download the Sator app and easily order your favorite meals from nearby restaurants."
+    },
+    "delivery": {
+      "appName": "Sator Delivery",
+      "eyebrow": "Delivery partners",
+      "title": "Join the delivery team",
+      "description": "Download the Sator Delivery app to manage and deliver your orders with ease."
+    },
+    "download": "Download app",
+    "scanQr": "Or scan the QR code to download",
+    "qrAlt": "QR code to download the {app} app"
+  },
   "home": {
     "title": "Your favorite food",
     "titleAccent": "delivered to your door",
