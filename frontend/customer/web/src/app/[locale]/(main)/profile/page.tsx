@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   MdAccountCircle,
   MdAdminPanelSettings,
   MdEmail,
+  MdEdit,
   MdLogout,
   MdPhone,
+  MdSave,
+  MdClose,
 } from "react-icons/md";
 
 import { Link, useRouter } from "@/i18n/navigation";
@@ -48,9 +51,65 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [isSavingName, setIsSavingName] = useState(false);
   const [isUnauthenticated, setIsUnauthenticated] = useState(false);
   const [error, setError] = useState("");
   const [logoutError, setLogoutError] = useState("");
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [nameSuccess, setNameSuccess] = useState("");
+
+  const handleEditName = () => {
+    if (!profile) return;
+    setNameDraft(profile.name);
+    setNameError("");
+    setNameSuccess("");
+    setIsEditingName(true);
+  };
+
+  const handleSaveName = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = nameDraft.trim();
+    if (name.length < 3 || name.length > 150) {
+      setNameError(t("invalidName"));
+      return;
+    }
+
+    setNameError("");
+    setNameSuccess("");
+    setIsSavingName(true);
+    try {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+      if (!apiBaseUrl) {
+        throw new Error("Profile service is not configured");
+      }
+
+      const response = await fetch(`${apiBaseUrl}/api/auth/me`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ name }),
+      });
+      if (!response.ok) {
+        throw new Error(`Name update failed (HTTP ${response.status})`);
+      }
+
+      const payload: unknown = await response.json();
+      if (!isProfileResponse(payload)) {
+        throw new Error("Profile update response has an invalid format");
+      }
+
+      setProfile(payload.data);
+      setIsEditingName(false);
+      setNameSuccess(t("nameUpdated"));
+    } catch (caughtError) {
+      console.error("Failed to update profile name:", caughtError);
+      setNameError(t("updateNameError"));
+    } finally {
+      setIsSavingName(false);
+    }
+  };
 
   const handleLogout = async () => {
     setLogoutError("");
@@ -162,10 +221,68 @@ export default function ProfilePage() {
                 className="shrink-0 text-[var(--primary-color)]"
                 aria-hidden="true"
               />
-              <div className="min-w-0">
-                <h2 className="truncate text-2xl font-black text-[var(--foreground)]">
-                  {profile.name}
-                </h2>
+              <div className="min-w-0 flex-1">
+                {!isEditingName ? (
+                  <div className="flex items-center gap-2">
+                    <h2 className="truncate text-2xl font-black text-[var(--foreground)]">
+                      {profile.name}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={handleEditName}
+                      aria-label={t("editName")}
+                      title={t("editName")}
+                      className="grid size-9 shrink-0 place-items-center rounded-full text-[var(--foreground)]/55 transition hover:bg-[var(--surface-color)] hover:text-[var(--primary-color)]"
+                    >
+                      <MdEdit size={19} aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSaveName} className="space-y-2">
+                    <label className="sr-only" htmlFor="profile-name">
+                      {t("name")}
+                    </label>
+                    <input
+                      id="profile-name"
+                      type="text"
+                      value={nameDraft}
+                      onChange={(event) => setNameDraft(event.target.value)}
+                      minLength={3}
+                      maxLength={150}
+                      autoComplete="name"
+                      autoFocus
+                      disabled={isSavingName}
+                      className="h-11 w-full rounded-xl border border-[var(--foreground)]/15 bg-[var(--background)] px-3 text-base font-bold text-[var(--foreground)] outline-none focus:border-[var(--primary-color)]"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="submit"
+                        disabled={isSavingName}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--primary-color)] px-4 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <MdSave size={16} aria-hidden="true" />
+                        {isSavingName ? t("savingName") : t("saveName")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingName}
+                        onClick={() => {
+                          setIsEditingName(false);
+                          setNameError("");
+                        }}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--foreground)]/10 px-4 text-xs font-bold text-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <MdClose size={16} aria-hidden="true" />
+                        {t("cancel")}
+                      </button>
+                    </div>
+                    {nameError && (
+                      <p role="alert" className="text-sm text-red-600">
+                        {nameError}
+                      </p>
+                    )}
+                  </form>
+                )}
                 <p className="mt-1 truncate text-sm text-[var(--foreground)]/60">
                   {profile.email}
                 </p>
@@ -219,6 +336,11 @@ export default function ProfilePage() {
                 </div>
               </div>
             </dl>
+            {nameSuccess && (
+              <p role="status" className="px-6 pt-4 text-sm text-green-600 sm:px-8">
+                {nameSuccess}
+              </p>
+            )}
             <div className="border-t border-[var(--foreground)]/8 p-6 sm:px-8">
               <button
                 type="button"

@@ -182,19 +182,8 @@ func (c *AuthController) Logout(ctx *gin.Context) {
 }
 
 func (c *AuthController) GetMe(ctx *gin.Context) {
-	userID, exists := ctx.Get("user_id")
-	if !exists {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
-		return
-	}
-	userIDString, ok := userID.(string)
+	id, ok := authenticatedUserID(ctx)
 	if !ok {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
-		return
-	}
-	id, err := uuid.Parse(userIDString)
-	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
 		return
 	}
 
@@ -214,4 +203,58 @@ func (c *AuthController) GetMe(ctx *gin.Context) {
 		"message": "User retrieved successfully",
 		"data":    user,
 	})
+}
+
+func (c *AuthController) UpdateMe(ctx *gin.Context) {
+	id, ok := authenticatedUserID(ctx)
+	if !ok {
+		return
+	}
+
+	var req struct {
+		Name string `json:"name" binding:"required"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid profile data"})
+		return
+	}
+
+	user, err := c.authService.UpdateName(ctx.Request.Context(), id, req.Name)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidName):
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			clearAuthCookies(ctx)
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
+		default:
+			log.Printf("auth controller: update profile failed: %v", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update profile"})
+		}
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Profile updated successfully",
+		"data":    user,
+	})
+}
+
+func authenticatedUserID(ctx *gin.Context) (uuid.UUID, bool) {
+	userID, exists := ctx.Get("user_id")
+	if !exists {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		return uuid.Nil, false
+	}
+	userIDString, ok := userID.(string)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(userIDString)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
+		return uuid.Nil, false
+	}
+	return id, true
 }

@@ -1,6 +1,7 @@
 package service
 
 const (
+	PermProfileUpdate       = "profile.update"
 	PermRestaurantCreate    = "restaurant.create"
 	PermRestaurantManageAny = "admin.restaurant.update"
 

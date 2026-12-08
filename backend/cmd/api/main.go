@@ -67,7 +67,7 @@ func main() {
 	router.GET("/health", healthHandler)
 
 	api := router.Group("/api")
-	route.RegisterAuthRouter(api, authCtrl)
+	route.RegisterAuthRouter(api, authCtrl, authzSvc)
 	route.RegisterRestaurantRoutes(api, restaurantCtrl, authzSvc)
 	route.RegisterMenuRoutes(api, menuCtrl)
 	route.RegisterCartRoutes(api, cartCtrl, authzSvc)

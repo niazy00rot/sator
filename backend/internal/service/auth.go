@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -23,12 +24,14 @@ var (
 	ErrInvalidCredentials  = errors.New("invalid email or password")
 	ErrAccountDisabled     = errors.New("account is disabled")
 	ErrInvalidRefreshToken = errors.New("refresh token is invalid or expired")
+	ErrInvalidName         = errors.New("name must contain between 3 and 150 characters")
 )
 
 type UserRepo interface {
 	Create(ctx context.Context, user *models.User) error
 	FindByEmail(ctx context.Context, email string) (*models.User, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*models.User, error)
+	UpdateName(ctx context.Context, id uuid.UUID, name string) error
 }
 
 type RefreshTokenRepo interface {
@@ -222,6 +225,21 @@ func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID) (*UserProfile
 		Phone: res.Phone,
 		Role:  role.Name,
 	}, nil
+}
+
+func (s *AuthService) UpdateName(
+	ctx context.Context,
+	userID uuid.UUID,
+	name string,
+) (*UserProfileResponse, error) {
+	name = strings.TrimSpace(name)
+	if length := utf8.RuneCountInString(name); length < 3 || length > 150 {
+		return nil, ErrInvalidName
+	}
+	if err := s.userRepo.UpdateName(ctx, userID, name); err != nil {
+		return nil, err
+	}
+	return s.GetMe(ctx, userID)
 }
 
 func (s *AuthService) issueSession(

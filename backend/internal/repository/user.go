@@ -40,6 +40,17 @@ func (r *UserRepo)FindByEmail(ctx context.Context,email string)(*models.User,err
 	return &user,nil
 }
 
+func (r *UserRepo) UpdateName(ctx context.Context, id uuid.UUID, name string) error {
+	result := r.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", id).Update("name", name)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
 // ListByRole returns active users holding the given role, ordered by name.
 func (r *UserRepo) ListByRole(ctx context.Context, roleName string, offset, limit int) ([]models.User, int64, error) {
 	q := r.db.WithContext(ctx).Model(&models.User{}).
