@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono, Cairo  } from "next/font/google";
 
 import { NextIntlClientProvider } from "next-intl";
@@ -58,7 +59,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[lo
         <NextIntlClientProvider locale={locale} messages={messages}>
           <ThemeProvider>
             {children}
-            <MobileAppPrompt />
+            <Suspense fallback={null}>
+              <MobileAppPrompt />
+            </Suspense>
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>
