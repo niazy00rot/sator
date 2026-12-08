@@ -31,6 +31,7 @@ func Migrate(db *gorm.DB) error {
         if err := tx.AutoMigrate(
             &models.User{},
             &models.RefreshToken{},
+            &models.PasswordReset{},
             &models.UserAuthProvider{},
 
             &models.Role{},

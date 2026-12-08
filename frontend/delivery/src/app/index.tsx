@@ -3,10 +3,13 @@ import { router } from 'expo-router';
 
 import { getMe } from '@/lib/api';
 import { LoadingView, Screen } from '@/components/ui';
+import { useLanguage } from '@/lib/preferences';
 
 // Auth gate: a signed-in delivery driver goes to their deliveries,
 // everyone else (including other roles) goes to the login screen.
 export default function Index() {
+  const { t } = useLanguage();
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -30,7 +33,7 @@ export default function Index() {
 
   return (
     <Screen>
-      <LoadingView label="جاري التحميل..." />
+      <LoadingView label={t('index.loading')} />
     </Screen>
   );
 }

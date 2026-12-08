@@ -10,6 +10,7 @@ import {
 } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import { ApiError, apiFetch, dispatchAuthChanged } from "@/lib/api";
 
 const cartUpdatedEvent = "sator:cart-updated";
 
@@ -47,15 +48,9 @@ export default function CartRoute() {
       setIsLoading(true);
       setError("");
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/cart`, {
-          credentials: "include",
-        });
+        const response = await apiFetch("/api/cart");
         if (response.status === 404) {
           if (active) setCart(null);
-          return;
-        }
-        if (response.status === 401) {
-          if (active) setError(t("loginRequired"));
           return;
         }
         if (!response.ok) {
@@ -65,7 +60,16 @@ export default function CartRoute() {
         const data: Cart = await response.json();
         if (active) setCart(data);
       } catch (caughtError) {
+        // A 401 is redirected to login centrally by apiFetch.
+        if (caughtError instanceof ApiError && caughtError.status === 401) {
+          return;
+        }
         if (active) {
+          if (caughtError instanceof ApiError && caughtError.status === 403) {
+            dispatchAuthChanged();
+            setError(t("wrongAccountType"));
+            return;
+          }
           setError(
             caughtError instanceof Error ? caughtError.message : t("loadError"),
           );
@@ -85,10 +89,9 @@ export default function CartRoute() {
     setBusyItemId(itemId);
     setError("");
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/cart/items/${itemId}`,
-        { method: "DELETE", credentials: "include" },
-      );
+      const response = await apiFetch(`/api/cart/items/${itemId}`, {
+        method: "DELETE",
+      });
       if (!response.ok) {
         throw new Error(t("removeError"));
       }
@@ -104,6 +107,14 @@ export default function CartRoute() {
       });
       window.dispatchEvent(new Event(cartUpdatedEvent));
     } catch (caughtError) {
+      if (caughtError instanceof ApiError && caughtError.status === 401) {
+        return;
+      }
+      if (caughtError instanceof ApiError && caughtError.status === 403) {
+        dispatchAuthChanged();
+        setError(t("wrongAccountType"));
+        return;
+      }
       setError(
         caughtError instanceof Error ? caughtError.message : t("removeError"),
       );
@@ -119,15 +130,11 @@ export default function CartRoute() {
     setBusyItemId(item.id);
     setError("");
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/cart/items/${item.id}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ quantity }),
-        },
-      );
+      const response = await apiFetch(`/api/cart/items/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quantity }),
+      });
       if (!response.ok) {
         throw new Error(t("quantityUpdateError"));
       }
@@ -136,6 +143,14 @@ export default function CartRoute() {
       setCart(updatedCart);
       window.dispatchEvent(new Event(cartUpdatedEvent));
     } catch (caughtError) {
+      if (caughtError instanceof ApiError && caughtError.status === 401) {
+        return;
+      }
+      if (caughtError instanceof ApiError && caughtError.status === 403) {
+        dispatchAuthChanged();
+        setError(t("wrongAccountType"));
+        return;
+      }
       setError(
         caughtError instanceof Error
           ? caughtError.message

@@ -13,7 +13,14 @@ import {
   MdClose,
 } from "react-icons/md";
 
-import { Link, useRouter } from "@/i18n/navigation";
+import { useRouter } from "@/i18n/navigation";
+import {
+  ApiError,
+  apiFetch,
+  dispatchAuthChanged,
+  getMe,
+  logout,
+} from "@/lib/api";
 
 type Profile = {
   id: string;
@@ -53,12 +60,28 @@ export default function ProfilePage() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [isSavingName, setIsSavingName] = useState(false);
-  const [isUnauthenticated, setIsUnauthenticated] = useState(false);
+  const [isWrongAccountType, setIsWrongAccountType] = useState(false);
   const [error, setError] = useState("");
   const [logoutError, setLogoutError] = useState("");
   const [nameDraft, setNameDraft] = useState("");
   const [nameError, setNameError] = useState("");
   const [nameSuccess, setNameSuccess] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+
+  const handleSwitchAccount = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error("Failed to log out:", error);
+    }
+    dispatchAuthChanged();
+    router.replace("/login?reason=wrong-role");
+  };
 
   const handleEditName = () => {
     if (!profile) return;
@@ -80,15 +103,9 @@ export default function ProfilePage() {
     setNameSuccess("");
     setIsSavingName(true);
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-      if (!apiBaseUrl) {
-        throw new Error("Profile service is not configured");
-      }
-
-      const response = await fetch(`${apiBaseUrl}/api/auth/me`, {
+      const response = await apiFetch("/api/auth/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ name }),
       });
       if (!response.ok) {
@@ -105,9 +122,69 @@ export default function ProfilePage() {
       setNameSuccess(t("nameUpdated"));
     } catch (caughtError) {
       console.error("Failed to update profile name:", caughtError);
+      // A 401 is redirected to login centrally by apiFetch.
+      if (caughtError instanceof ApiError && caughtError.status === 401) {
+        return;
+      }
+      if (caughtError instanceof ApiError && caughtError.status === 403) {
+        dispatchAuthChanged();
+        setIsWrongAccountType(true);
+        return;
+      }
       setNameError(t("updateNameError"));
     } finally {
       setIsSavingName(false);
+    }
+  };
+
+  const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPasswordError("");
+    setPasswordSuccess("");
+
+    if (newPassword.length < 8) {
+      setPasswordError(t("passwordTooShort"));
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError(t("passwordsDoNotMatch"));
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      const response = await apiFetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(
+          `Password change failed (HTTP ${response.status})`,
+        );
+      }
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setPasswordSuccess(t("passwordChanged"));
+    } catch (caughtError) {
+      console.error("Failed to change password:", caughtError);
+      // A 401 is redirected to login centrally by apiFetch.
+      if (caughtError instanceof ApiError && caughtError.status === 401) {
+        return;
+      }
+      if (caughtError instanceof ApiError && caughtError.status === 403) {
+        dispatchAuthChanged();
+        setIsWrongAccountType(true);
+        return;
+      }
+      setPasswordError(t("changePasswordError"));
+    } finally {
+      setIsChangingPassword(false);
     }
   };
 
@@ -116,22 +193,13 @@ export default function ProfilePage() {
     setIsLoggingOut(true);
 
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-      if (!apiBaseUrl) {
-        throw new Error("Authentication service is not configured");
-      }
-
-      const response = await fetch(`${apiBaseUrl}/api/auth/logout`, {
-        method: "POST",
-        credentials: "include",
-      });
+      const response = await logout();
       if (!response.ok) {
         throw new Error(`Logout failed (HTTP ${response.status})`);
       }
 
-      setIsUnauthenticated(true);
       setProfile(null);
-      window.dispatchEvent(new Event("sator:auth-changed"));
+      dispatchAuthChanged();
       router.replace("/login");
     } catch (caughtError) {
       console.error("Failed to log out:", caughtError);
@@ -146,27 +214,42 @@ export default function ProfilePage() {
 
     const loadProfile = async () => {
       try {
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`,
-          { credentials: "include" },
-        );
-
-        if (response.status === 401) {
-          if (active) setIsUnauthenticated(true);
+        const user = await getMe({ redirectOnUnauthenticated: true });
+        if (user.role.toLowerCase() !== "customer") {
+          // Signed in with the wrong account type: clear the session and
+          // bounce to login with an explanation.
+          try {
+            await logout();
+          } catch (error) {
+            console.error("Failed to clear non-customer session:", error);
+          }
+          dispatchAuthChanged();
+          router.replace("/login?reason=wrong-role");
           return;
         }
-        if (!response.ok) {
-          throw new Error(`Profile request failed (HTTP ${response.status})`);
+        if (active) {
+          setProfile({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            phone: user.phone,
+            role: user.role,
+          });
         }
-
-        const payload: unknown = await response.json();
-        if (!isProfileResponse(payload)) {
-          throw new Error("Profile response has an invalid format");
-        }
-        if (active) setProfile(payload.data);
       } catch (caughtError) {
         console.error("Failed to load profile:", caughtError);
-        if (active) setError(t("loadError"));
+        // A 401 is redirected to login centrally by apiFetch.
+        if (caughtError instanceof ApiError && caughtError.status === 401) {
+          return;
+        }
+        if (active) {
+          if (caughtError instanceof ApiError && caughtError.status === 403) {
+            dispatchAuthChanged();
+            setIsWrongAccountType(true);
+            return;
+          }
+          setError(t("loadError"));
+        }
       } finally {
         if (active) setIsLoading(false);
       }
@@ -176,7 +259,7 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [router, t]);
 
   return (
     <main className="min-h-[calc(100vh-72px)] bg-[var(--background)]">
@@ -196,15 +279,18 @@ export default function ProfilePage() {
           <p className="text-sm text-[var(--foreground)]/60" role="status">
             {t("loading")}
           </p>
-        ) : isUnauthenticated ? (
+        ) : isWrongAccountType ? (
           <section className="max-w-xl rounded-3xl border border-[var(--foreground)]/8 bg-[var(--surface-color)]/35 p-7">
-            <p className="text-[var(--foreground)]/70">{t("loginRequired")}</p>
-            <Link
-              href="/login"
+            <p className="text-[var(--foreground)]/70">
+              {t("wrongAccountType")}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleSwitchAccount()}
               className="mt-5 inline-flex h-11 items-center rounded-full bg-[var(--primary-color)] px-5 text-sm font-bold text-white"
             >
-              {t("login")}
-            </Link>
+              {t("switchAccount")}
+            </button>
           </section>
         ) : error ? (
           <p
@@ -214,6 +300,7 @@ export default function ProfilePage() {
             {error}
           </p>
         ) : profile ? (
+          <>
           <section className="max-w-2xl overflow-hidden rounded-3xl border border-[var(--foreground)]/8 bg-[var(--surface-color)]/35 shadow-[0_12px_35px_rgba(36,32,28,.06)]">
             <div className="flex items-center gap-4 border-b border-[var(--foreground)]/8 p-6 sm:p-8">
               <MdAccountCircle
@@ -358,6 +445,75 @@ export default function ProfilePage() {
               )}
             </div>
           </section>
+          <section className="mt-6 max-w-2xl rounded-3xl border border-[var(--foreground)]/8 bg-[var(--surface-color)]/35 p-6 sm:p-8">
+            <h2 className="text-xl font-black text-[var(--foreground)]">
+              {t("changePasswordTitle")}
+            </h2>
+            <form onSubmit={handleChangePassword} className="mt-5 space-y-4">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-[var(--foreground)]/70">
+                  {t("currentPassword")}
+                </span>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  required
+                  autoComplete="current-password"
+                  disabled={isChangingPassword}
+                  className="h-12 w-full rounded-xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary-color)] disabled:opacity-60"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-[var(--foreground)]/70">
+                  {t("newPassword")}
+                </span>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  disabled={isChangingPassword}
+                  className="h-12 w-full rounded-xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary-color)] disabled:opacity-60"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-[var(--foreground)]/70">
+                  {t("confirmNewPassword")}
+                </span>
+                <input
+                  type="password"
+                  value={confirmNewPassword}
+                  onChange={(event) => setConfirmNewPassword(event.target.value)}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  disabled={isChangingPassword}
+                  className="h-12 w-full rounded-xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary-color)] disabled:opacity-60"
+                />
+              </label>
+              {passwordError && (
+                <p role="alert" className="text-sm text-red-600">
+                  {passwordError}
+                </p>
+              )}
+              {passwordSuccess && (
+                <p role="status" className="text-sm text-green-600">
+                  {passwordSuccess}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={isChangingPassword}
+                className="inline-flex h-11 items-center rounded-full bg-[var(--primary-color)] px-5 text-sm font-bold text-white transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isChangingPassword ? t("changingPassword") : t("changePassword")}
+              </button>
+            </form>
+          </section>
+          </>
         ) : null}
       </div>
     </main>

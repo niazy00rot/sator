@@ -24,18 +24,67 @@ export function apiBaseUrl(): string {
 
 type ApiInit = Omit<RequestInit, "credentials">;
 
-async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
+// ---------- session refresh (single-flight) ----------
+
+// The access token lives 15 minutes, so a 401 usually just means it
+// expired: refresh once and retry. Concurrent 401s share one in-flight
+// refresh instead of racing each other.
+let refreshPromise: Promise<void> | null = null;
+
+function refreshAccessToken(): Promise<void> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const response = await fetch(`${apiBaseUrl()}/api/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new ApiError(response.status, "Session expired");
+      }
+    })();
+    // Clear the shared promise once it settles so the next 401 starts a
+    // fresh refresh. The trailing catch swallows the duplicate rejection
+    // of the derived promise (callers await the original).
+    void refreshPromise
+      .finally(() => {
+        refreshPromise = null;
+      })
+      .catch(() => undefined);
+  }
+  return refreshPromise;
+}
+
+function redirectToLogin(): void {
+  if (typeof window === "undefined") return;
+  const pathname = window.location.pathname;
+  const locale = pathname.split("/")[1] === "ar" ? "ar" : "en";
+  const loginPath = `/${locale}/login`;
+  // Already on the login page: there is nowhere to redirect to, and
+  // navigating would reload the page in a loop (e.g. the login page's
+  // own getMe() check failing with no session at all).
+  if (pathname === loginPath) return;
+  const target = `${loginPath}?next=${encodeURIComponent(`${pathname}${window.location.search}`)}`;
+  // Full-page navigation is deliberate here: the session is dead, so any
+  // in-memory React state must go too. apiFetch is not a component and has
+  // no router, so useRouter().replace() is not available.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(target);
+}
+
+async function doRequest(path: string, init: ApiInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body && typeof init.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${apiBaseUrl()}${path}`, {
+  return fetch(`${apiBaseUrl()}${path}`, {
     ...init,
     headers,
     credentials: "include",
   });
+}
 
+async function parseResponse<T>(response: Response): Promise<T> {
   if (response.status === 204) {
     return undefined as T;
   }
@@ -51,6 +100,33 @@ async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
   }
 
   return payload as T;
+}
+
+// A 401 from /api/auth/login means invalid credentials, and retrying a
+// failed refresh just loops — neither ever triggers a refresh.
+function isRefreshable(path: string): boolean {
+  return path !== "/api/auth/login" && path !== "/api/auth/refresh";
+}
+
+async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
+  const response = await doRequest(path, init);
+
+  if (response.status === 401 && isRefreshable(path)) {
+    try {
+      await refreshAccessToken();
+    } catch {
+      redirectToLogin();
+      throw new ApiError(401, "Session expired");
+    }
+    const retry = await doRequest(path, init);
+    if (retry.status === 401) {
+      redirectToLogin();
+      throw new ApiError(401, "Session expired");
+    }
+    return parseResponse<T>(retry);
+  }
+
+  return parseResponse<T>(response);
 }
 
 function apiUpload<T>(path: string, formData: FormData): Promise<T> {

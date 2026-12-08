@@ -15,5 +15,6 @@
   "menuLoadError": "The restaurant menu could not be loaded right now. Please try again later.",
   "addToCart": "Add to cart",
   "addingToCart": "Adding...",
-  "cartAddError": "This product could not be added to your cart. Please try again."
+  "cartAddError": "This product could not be added to your cart. Please try again.",
+  "wrongAccountType": "This account cannot use the customer app. Please log in with a customer account."
 }

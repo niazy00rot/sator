@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { MdFastfood, MdIcecream, MdLocalPizza, MdOutdoorGrill, MdRestaurant, MdSetMeal } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import { getApiBaseUrl } from "@/lib/api";
 
 const restaurantCategories = [
   { key: "burgers", categoryNames: ["burger"], Icon: MdFastfood },
@@ -28,7 +29,7 @@ type Restaurant = {
 };
 
 async function fetchRestaurants(): Promise<Restaurant[]> {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/restaurants`);
+  const response = await fetch(`${getApiBaseUrl()}/api/restaurants`);
 
   const payload: { items: Restaurant[] } = await response.json();
   return payload.items;

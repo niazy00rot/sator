@@ -23,27 +23,31 @@ import {
 } from '@/components/ui';
 import {
   getErrorMessage,
-  getMe,
+  getErrorStatus,
   getOrdersForDeliveries,
   listAssignedDeliveries,
+  requireDeliveryDriver,
   type Delivery,
   type DeliveryStatus,
   type Order,
   type UserProfile,
 } from '@/lib/api';
+import { useLanguage } from '@/lib/preferences';
+import type { TranslationKey } from '@/lib/i18n';
 
 type Filter = 'all' | DeliveryStatus;
 
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'all', label: 'الكل' },
-  { key: 'assigned', label: 'تم التعيين' },
-  { key: 'picked_up', label: 'تم الاستلام' },
-  { key: 'on_the_way', label: 'في الطريق' },
-  { key: 'delivered', label: 'تم التوصيل' },
+const FILTER_KEYS: { key: Filter; labelKey: TranslationKey }[] = [
+  { key: 'all', labelKey: 'deliveries.filterAll' },
+  { key: 'assigned', labelKey: 'status.assigned' },
+  { key: 'picked_up', labelKey: 'status.pickedUp' },
+  { key: 'on_the_way', labelKey: 'status.onTheWay' },
+  { key: 'delivered', labelKey: 'status.delivered' },
 ];
 
 export default function DeliveriesScreen() {
   const theme = useTheme();
+  const { t, language } = useLanguage();
   const [me, setMe] = useState<UserProfile | null>(null);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [orders, setOrders] = useState<Map<string, Order>>(new Map());
@@ -56,20 +60,23 @@ export default function DeliveriesScreen() {
     setError('');
     if (showSpinner) setLoading(true);
     try {
-      const [profile, page] = await Promise.all([
-        getMe(),
-        listAssignedDeliveries(1, 50),
-      ]);
+      const profile = await requireDeliveryDriver();
+      if (!profile) return;
       setMe(profile);
+      const page = await listAssignedDeliveries(1, 50);
       setDeliveries(page.items);
       setOrders(await getOrdersForDeliveries(page.items));
     } catch (caughtError) {
-      setError(getErrorMessage(caughtError, 'تعذر تحميل التوصيلات. حاول مرة أخرى.'));
+      if (getErrorStatus(caughtError) === 401) {
+        router.replace('/login');
+        return;
+      }
+      setError(getErrorMessage(caughtError, t('deliveries.errorLoad')));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -88,6 +95,7 @@ export default function DeliveriesScreen() {
 
   const renderItem = ({ item }: { item: Delivery }) => {
     const order = orders.get(item.id);
+    const sep = t('common.listSeparator');
     return (
       <TouchableOpacity
         activeOpacity={0.85}
@@ -96,24 +104,29 @@ export default function DeliveriesScreen() {
           <View style={styles.cardHead}>
             <StatusBadge status={item.status} />
             <Text style={[styles.cardDate, { color: theme.textSecondary }]}>
-              {formatDateTime(item.assigned_at ?? item.created_at)}
+              {formatDateTime(item.assigned_at ?? item.created_at, language)}
             </Text>
           </View>
           <Text style={[styles.cardTitle, { color: theme.text }]}>
-            {order ? `طلب #${order.id.slice(0, 8)}` : 'طلب'}
+            {order
+              ? t('common.orderNumber', { id: order.id.slice(0, 8) })
+              : t('common.orderFallback')}
           </Text>
           {order ? (
             <>
               <Text style={[styles.cardLine, { color: theme.textSecondary }]}>
-                {order.delivery_city}، {order.delivery_area}، {order.delivery_street}
+                {order.delivery_city}{sep}{order.delivery_area}{sep}
+                {order.delivery_street}
               </Text>
               <Text style={[styles.cardTotal, { color: theme.text }]}>
-                الإجمالي: {formatPrice(order.total)}
+                {t('deliveries.totalLabel', {
+                  total: formatPrice(order.total, language),
+                })}
               </Text>
             </>
           ) : (
             <Text style={[styles.cardLine, { color: theme.textSecondary }]}>
-              جاري تحميل تفاصيل الطلب…
+              {t('deliveries.loadingOrder')}
             </Text>
           )}
         </Card>
@@ -125,8 +138,12 @@ export default function DeliveriesScreen() {
     <Screen>
       <View style={styles.header}>
         <View>
-          <Text style={[styles.greeting, { color: theme.textSecondary }]}>أهلاً،</Text>
-          <Text style={[styles.name, { color: theme.text }]}>{me?.name ?? 'سائق التوصيل'}</Text>
+          <Text style={[styles.greeting, { color: theme.textSecondary }]}>
+            {t('deliveries.greeting')}
+          </Text>
+          <Text style={[styles.name, { color: theme.text }]}>
+            {me?.name ?? t('common.roleDeliveryMan')}
+          </Text>
         </View>
         <Link href="/profile" asChild>
           <TouchableOpacity
@@ -134,7 +151,9 @@ export default function DeliveriesScreen() {
               styles.profileButton,
               { borderColor: theme.textSecondary },
             ])}>
-            <Text style={[styles.profileButtonText, { color: theme.text }]}>حسابي</Text>
+            <Text style={[styles.profileButtonText, { color: theme.text }]}>
+              {t('deliveries.myAccount')}
+            </Text>
           </TouchableOpacity>
         </Link>
       </View>
@@ -144,7 +163,7 @@ export default function DeliveriesScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filters}
         style={styles.filtersScroll}>
-        {FILTERS.map((item) => {
+        {FILTER_KEYS.map((item) => {
           const active = filter === item.key;
           return (
             <TouchableOpacity
@@ -161,7 +180,7 @@ export default function DeliveriesScreen() {
                   styles.chipText,
                   { color: active ? Brand.white : theme.text },
                 ]}>
-                {item.label}
+                {t(item.labelKey)}
               </Text>
             </TouchableOpacity>
           );
@@ -169,7 +188,7 @@ export default function DeliveriesScreen() {
       </ScrollView>
 
       {loading ? (
-        <LoadingView label="جاري تحميل التوصيلات…" />
+        <LoadingView label={t('common.loadingDeliveries')} />
       ) : (
         <FlatList
           data={visible}
@@ -182,9 +201,7 @@ export default function DeliveriesScreen() {
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                {error
-                  ? ''
-                  : 'لا توجد توصيلات معيّنة لك في هذه الحالة.'}
+                {error ? '' : t('deliveries.empty')}
               </Text>
               {error ? <ErrorMessage message={error} /> : null}
             </View>
@@ -207,8 +224,8 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 4,
   },
-  greeting: { fontSize: 14, textAlign: 'right' },
-  name: { fontSize: 22, fontWeight: '900', textAlign: 'right' },
+  greeting: { fontSize: 14, textAlign: 'start' },
+  name: { fontSize: 22, fontWeight: '900', textAlign: 'start' },
   profileButton: {
     borderWidth: 1,
     borderRadius: 20,
@@ -227,9 +244,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cardDate: { fontSize: 12 },
-  cardTitle: { fontSize: 18, fontWeight: '800', marginTop: 8, textAlign: 'right' },
-  cardLine: { fontSize: 14, marginTop: 4, textAlign: 'right', lineHeight: 20 },
-  cardTotal: { fontSize: 16, fontWeight: '800', marginTop: 8, textAlign: 'right' },
+  cardTitle: { fontSize: 18, fontWeight: '800', marginTop: 8, textAlign: 'start' },
+  cardLine: { fontSize: 14, marginTop: 4, textAlign: 'start', lineHeight: 20 },
+  cardTotal: { fontSize: 16, fontWeight: '800', marginTop: 8, textAlign: 'start' },
   empty: { alignItems: 'center', padding: 24 },
   emptyText: { fontSize: 15, textAlign: 'center' },
 });

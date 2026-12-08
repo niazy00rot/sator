@@ -24,37 +24,118 @@ export function apiBaseUrl(): string {
 
 type ApiInit = Omit<RequestInit, "credentials">;
 
-async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
+type ApiOptions = {
+  // Refresh + retry still happen, but a final 401 must NOT bounce the user
+  // to /login. Used by endpoints where a 401 means "wrong input", not
+  // "dead session" (e.g. change-password with a wrong current password).
+  skipLoginRedirect?: boolean;
+};
+
+const LOGIN_PATH = "/api/auth/login";
+const REFRESH_PATH = "/api/auth/refresh";
+
+// Single-flight refresh: concurrent 401s share one in-flight refresh
+// promise instead of each firing its own POST /api/auth/refresh.
+let refreshPromise: Promise<boolean> | null = null;
+
+function localeFromPathname(pathname: string): "en" | "ar" {
+  const first = pathname.split("/").filter(Boolean)[0];
+  return first === "ar" ? "ar" : "en";
+}
+
+// Send the browser to the login page, preserving the current location as
+// ?next= so the user lands back where they were. Never redirect when
+// already on the login page (the login page's own session check would
+// loop) and never from the server (there is no window there).
+function redirectToLogin(): void {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  const locale = localeFromPathname(pathname);
+  if (pathname === `/${locale}/login` || pathname.startsWith(`/${locale}/login/`)) return;
+  // Full navigation (not router.push): the fetch helper runs outside
+  // React event handlers, and replace() avoids leaving the dead
+  // session's page in the history stack.
+  window.location.replace(`/${locale}/login?next=${encodeURIComponent(`${pathname}${search}`)}`);
+}
+
+async function refreshAccessToken(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const response = await fetch(`${apiBaseUrl()}${REFRESH_PATH}`, {
+          method: "POST",
+          credentials: "include",
+        });
+        return response.ok;
+      } catch {
+        return false;
+      }
+    })();
+    // Drop the shared promise once it settles so the next 401 starts a
+    // fresh refresh instead of reusing a stale result.
+    void refreshPromise.finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
+function errorFromPayload(status: number, payload: unknown): ApiError {
+  const message =
+    payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+      ? payload.error
+      : `Request failed (HTTP ${status})`;
+  // Backend validation errors carry the useful detail separately
+  // (e.g. which field failed); surface it instead of the bare
+  // "validation failed" string.
+  const details =
+    payload && typeof payload === "object" && "details" in payload && typeof payload.details === "string"
+      ? payload.details
+      : "";
+  return new ApiError(status, details ? `${message}: ${details}` : message);
+}
+
+async function apiFetch<T>(path: string, init: ApiInit = {}, options: ApiOptions = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && typeof init.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${apiBaseUrl()}${path}`, {
-    ...init,
-    headers,
-    credentials: "include",
-  });
+  const doRequest = async (): Promise<{ response: Response; payload: unknown }> => {
+    const response = await fetch(`${apiBaseUrl()}${path}`, {
+      ...init,
+      headers,
+      credentials: "include",
+    });
+    const payload: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+    return { response, payload };
+  };
+
+  let { response, payload } = await doRequest();
+
+  // 401 = the short-lived access token (15 min TTL) expired. Try one
+  // silent refresh, then retry the original request once. Never refresh
+  // for the login endpoint itself (its 401 means invalid credentials)
+  // or for the refresh endpoint itself.
+  if (response.status === 401 && path !== LOGIN_PATH && path !== REFRESH_PATH) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      ({ response, payload } = await doRequest());
+    }
+    if (response.status === 401) {
+      if (!options.skipLoginRedirect) redirectToLogin();
+      throw errorFromPayload(response.status, payload);
+    }
+  }
 
   if (response.status === 204) {
     return undefined as T;
   }
 
-  const payload: unknown = await response.json().catch(() => null);
-
   if (!response.ok) {
-    const message =
-      payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
-        ? payload.error
-        : `Request failed (HTTP ${response.status})`;
-    // Backend validation errors carry the useful detail separately
-    // (e.g. which field failed); surface it instead of the bare
-    // "validation failed" string.
-    const details =
-      payload && typeof payload === "object" && "details" in payload && typeof payload.details === "string"
-        ? payload.details
-        : "";
-    throw new ApiError(response.status, details ? `${message}: ${details}` : message);
+    // 403 included: callers (e.g. the dashboard layout) turn it into a
+    // friendly "wrong account type" message instead of the raw string.
+    throw errorFromPayload(response.status, payload);
   }
 
   return payload as T;
@@ -243,6 +324,35 @@ export async function logout(): Promise<void> {
 export async function getMe(): Promise<UserProfile> {
   const payload = await apiFetch<{ message: string; data: UserProfile }>("/api/auth/me");
   return payload.data;
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  // A 401 here means the current password is wrong, not a dead session:
+  // refresh + retry still apply, but never bounce to /login over it.
+  await apiFetch(
+    "/api/auth/change-password",
+    {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    },
+    { skipLoginRedirect: true },
+  );
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  await apiFetch(
+    "/api/auth/forgot-password",
+    { method: "POST", body: JSON.stringify({ email }) },
+    { skipLoginRedirect: true },
+  );
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await apiFetch(
+    "/api/auth/reset-password",
+    { method: "POST", body: JSON.stringify({ token, new_password: newPassword }) },
+    { skipLoginRedirect: true },
+  );
 }
 
 // ---------- restaurants ----------

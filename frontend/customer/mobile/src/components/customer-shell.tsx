@@ -1,6 +1,6 @@
 import { Link, usePathname, type Href } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import type { PropsWithChildren, ReactNode } from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
 
@@ -148,6 +148,8 @@ export function TextField({
   keyboardType,
   secureTextEntry,
   autoCapitalize = 'none',
+  textContentType,
+  autoComplete,
 }: {
   label: string;
   value: string;
@@ -156,6 +158,8 @@ export function TextField({
   keyboardType?: 'default' | 'email-address' | 'phone-pad';
   secureTextEntry?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  textContentType?: TextInputProps['textContentType'];
+  autoComplete?: TextInputProps['autoComplete'];
 }) {
   const theme = useTheme();
   return (
@@ -170,6 +174,8 @@ export function TextField({
         secureTextEntry={secureTextEntry}
         autoCapitalize={autoCapitalize}
         autoCorrect={false}
+        textContentType={textContentType}
+        autoComplete={autoComplete}
         style={[styles.input, { backgroundColor: theme.backgroundElement, color: theme.text, textAlign: 'left' }]}
       />
     </View>

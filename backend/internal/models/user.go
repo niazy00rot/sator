@@ -15,7 +15,6 @@ type User struct {
 	Address      string    `gorm:"type:text" json:"address"`
 	DateOfBirth  time.Time `gorm:"type:date" json:"date_of_birth"`
 
-	IsVerified bool `gorm:"not null;default:false" json:"is_verified"`
 	IsActive   bool `gorm:"not null;default:true" json:"is_active"`
 
 	RoleID uuid.UUID `gorm:"type:uuid;not null;index" json:"role_id"`

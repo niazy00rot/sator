@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   MdEmail,
@@ -12,18 +13,43 @@ import {
 } from "react-icons/md";
 
 import { Link, useRouter } from "@/i18n/navigation";
+import {
+  ApiError,
+  apiFetch,
+  dispatchAuthChanged,
+  getMe,
+  getSafeRedirectPath,
+  logout,
+  stripLocalePrefix,
+} from "@/lib/api";
 
 type FormErrors = {
   name?: string;
   email?: string;
   phone?: string;
   password?: string;
+  confirmPassword?: string;
   terms?: string;
 };
 
 export default function SignupPage() {
+  return (
+    <Suspense>
+      <SignupForm />
+    </Suspense>
+  );
+}
+
+function SignupForm() {
   const t = useTranslations("auth.signup");
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // Destination requested before the redirect to signup (?next=), read
+  // during render.
+  const nextPath = stripLocalePrefix(
+    getSafeRedirectPath(searchParams.get("next")),
+  );
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -32,7 +58,41 @@ export default function SignupPage() {
 
   useEffect(() => {
     document.title = "Sign up | Sator";
-  }, []);
+
+    // Already signed in: go straight to the requested destination.
+    let active = true;
+    const checkSession = async () => {
+      try {
+        const user = await getMe({ redirectOnUnauthenticated: false });
+        if (!active) return;
+        if (user.role.toLowerCase() === "customer") {
+          router.replace(nextPath);
+          return;
+        }
+        // Signed in with the wrong account type: clear it.
+        try {
+          await logout();
+        } catch (logoutError) {
+          console.error("Failed to clear non-customer session:", logoutError);
+        }
+        dispatchAuthChanged();
+        setError(t("customerOnlyError"));
+      } catch (caughtError) {
+        // 401 (logged out) is the normal case here; anything else is
+        // logged and the signup form stays usable.
+        if (
+          caughtError instanceof ApiError &&
+          caughtError.status !== 401
+        ) {
+          console.error("Failed to check session:", caughtError);
+        }
+      }
+    };
+    void checkSession();
+    return () => {
+      active = false;
+    };
+  }, [nextPath, router, t]);
 
   const validateForm = (formData: FormData): FormErrors => {
     const errors: FormErrors = {};
@@ -41,6 +101,7 @@ export default function SignupPage() {
     const email = String(formData.get("email") ?? "").trim();
     const phone = String(formData.get("phone") ?? "").trim();
     const password = String(formData.get("password") ?? "");
+    const confirmPassword = String(formData.get("confirmPassword") ?? "");
     const terms = formData.get("terms");
 
     if (!name) {
@@ -67,6 +128,12 @@ export default function SignupPage() {
       errors.password = "Please enter a password";
     } else if (password.length < 8) {
       errors.password = "Password must be at least 8 characters";
+    }
+
+    if (!confirmPassword) {
+      errors.confirmPassword = t("passwordsDoNotMatch");
+    } else if (password !== confirmPassword) {
+      errors.confirmPassword = t("passwordsDoNotMatch");
     }
 
     if (!terms) {
@@ -100,17 +167,11 @@ export default function SignupPage() {
     const password = String(formData.get("password"));
 
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-      if (!apiBaseUrl) {
-        throw new Error("Authentication service is not configured");
-      }
-
-      const response = await fetch(`${apiBaseUrl}/api/auth/register`, {
+      const response = await apiFetch("/api/auth/register", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        credentials: "include",
         body: JSON.stringify({
           name,
           email,
@@ -147,16 +208,14 @@ export default function SignupPage() {
           : null;
       if (typeof role !== "string" || role.toLowerCase() !== "customer") {
         try {
-          const logoutResponse = await fetch(`${apiBaseUrl}/api/auth/logout`, {
-            method: "POST",
-            credentials: "include",
-          });
+          const logoutResponse = await logout();
           if (!logoutResponse.ok) {
             console.error(`Failed to clear non-customer session (HTTP ${logoutResponse.status})`);
           }
         } catch (logoutError) {
           console.error("Failed to clear non-customer session:", logoutError);
         }
+        dispatchAuthChanged();
         setError(t("customerOnlyError"));
         return;
       }
@@ -164,7 +223,8 @@ export default function SignupPage() {
       setErrors({});
       form.reset();
       setShowPassword(false);
-      router.replace("/");
+      dispatchAuthChanged();
+      router.replace(nextPath);
     } catch (error) {
       setError(
         error instanceof Error
@@ -364,6 +424,34 @@ export default function SignupPage() {
               </span>
 
               {renderFieldError("password", "password-error")}
+            </label>
+
+            {/* Confirm Password */}
+            <label className="block">
+              <span className="mb-2 block text-sm font-bold text-[var(--foreground)]">
+                {t("confirmPassword")}
+              </span>
+
+              <span className={getFieldClass(Boolean(errors.confirmPassword))}>
+                <MdLock
+                  size={20}
+                  className={getIconClass(Boolean(errors.confirmPassword))}
+                />
+
+                <input
+                  type={showPassword ? "text" : "password"}
+                  name="confirmPassword"
+                  autoComplete="new-password"
+                  placeholder={t("confirmPasswordPlaceholder")}
+                  aria-invalid={Boolean(errors.confirmPassword)}
+                  aria-describedby={
+                    errors.confirmPassword ? "confirm-password-error" : undefined
+                  }
+                  className={inputClass}
+                />
+              </span>
+
+              {renderFieldError("confirmPassword", "confirm-password-error")}
             </label>
 
             {/* Terms and Privacy */}

@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useRestaurant } from "@/lib/restaurant-context";
 import {
   ApiError,
+  changePassword,
   createRestaurant,
   deleteRestaurantCover,
   deleteRestaurantLogo,
@@ -56,6 +57,12 @@ export default function ProfilePage() {
   const [notice, setNotice] = useState("");
   const [uploadingImage, setUploadingImage] = useState<"logo" | "cover" | null>(null);
   const [imageError, setImageError] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordNotice, setPasswordNotice] = useState("");
 
   const formValue: FormState =
     form ??
@@ -198,6 +205,41 @@ export default function ProfilePage() {
       setImageError(caught instanceof Error ? caught.message : tc("loadError"));
     } finally {
       setUploadingImage(null);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    setPasswordError("");
+    setPasswordNotice("");
+    if (!currentPassword) {
+      setPasswordError(t("changePassword.currentRequired"));
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError(t("changePassword.tooShort"));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError(t("changePassword.mismatch"));
+      return;
+    }
+    setIsChangingPassword(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setPasswordNotice(t("changePassword.success"));
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (caught) {
+      // A 401 here means the current password is wrong (apiFetch never
+      // bounces to /login for this endpoint).
+      if (caught instanceof ApiError && caught.status === 401) {
+        setPasswordError(t("changePassword.currentWrong"));
+      } else {
+        setPasswordError(caught instanceof Error ? caught.message : tc("loadError"));
+      }
+    } finally {
+      setIsChangingPassword(false);
     }
   };
 
@@ -388,6 +430,66 @@ export default function ProfilePage() {
           className="mt-6 cursor-pointer rounded-full bg-[var(--primary-color)] px-6 py-3 text-sm font-black text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
         >
           {isSaving ? tc("saving") : selected ? tc("save") : t("create")}
+        </button>
+      </div>
+
+      <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
+        <h2 className="text-lg font-black text-[var(--foreground)]">{t("changePassword.title")}</h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
+              {t("changePassword.currentPassword")}
+            </label>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              className={inputClassName}
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
+              {t("changePassword.newPassword")}
+            </label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              className={inputClassName}
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
+              {t("changePassword.confirmPassword")}
+            </label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              className={inputClassName}
+            />
+          </div>
+        </div>
+        {passwordError && (
+          <p className="mt-4 rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600">
+            {passwordError}
+          </p>
+        )}
+        {passwordNotice && (
+          <p className="mt-4 rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm font-bold text-emerald-600">
+            {passwordNotice}
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={isChangingPassword}
+          onClick={() => void handleChangePassword()}
+          className="mt-4 cursor-pointer rounded-full bg-[var(--primary-color)] px-6 py-3 text-sm font-black text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
+        >
+          {isChangingPassword ? t("changePassword.submitting") : t("changePassword.submit")}
         </button>
       </div>
     </div>

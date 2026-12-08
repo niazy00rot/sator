@@ -51,6 +51,17 @@ func (r *UserRepo) UpdateName(ctx context.Context, id uuid.UUID, name string) er
 	return nil
 }
 
+func (r *UserRepo) UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error {
+	result := r.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", id).Update("password_hash", passwordHash)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
 func (r *UserRepo) ListByRole(ctx context.Context, roleName string, offset, limit int) ([]models.User, int64, error) {
 	q := r.db.WithContext(ctx).Model(&models.User{}).
 		Joins("JOIN roles ON roles.id = users.role_id").

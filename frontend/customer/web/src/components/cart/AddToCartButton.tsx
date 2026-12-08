@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { MdAddShoppingCart } from "react-icons/md";
 
-import { useRouter } from "@/i18n/navigation";
+import { ApiError, apiFetch, dispatchAuthChanged } from "@/lib/api";
 
 const cartUpdatedEvent = "sator:cart-updated";
 
@@ -25,7 +25,6 @@ export default function AddToCartButton({
   productId: string;
 }) {
   const t = useTranslations("restaurants");
-  const router = useRouter();
   const [isAdding, setIsAdding] = useState(false);
   const [error, setError] = useState("");
 
@@ -34,17 +33,12 @@ export default function AddToCartButton({
     setError("");
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/cart/items`, {
+      const response = await apiFetch("/api/cart/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ product_id: productId, quantity: 1 }),
       });
 
-      if (response.status === 401) {
-        router.push("/login");
-        return;
-      }
       if (!response.ok) {
         const payload: unknown = await response.json().catch(() => null);
         throw new Error(getErrorMessage(payload) ?? t("cartAddError"));
@@ -52,6 +46,16 @@ export default function AddToCartButton({
 
       window.dispatchEvent(new Event(cartUpdatedEvent));
     } catch (caughtError) {
+      // A 401 is redirected to login centrally by apiFetch; a 403 means
+      // this account type cannot use the customer app.
+      if (caughtError instanceof ApiError && caughtError.status === 401) {
+        return;
+      }
+      if (caughtError instanceof ApiError && caughtError.status === 403) {
+        dispatchAuthChanged();
+        setError(t("wrongAccountType"));
+        return;
+      }
       setError(
         caughtError instanceof Error ? caughtError.message : t("cartAddError"),
       );

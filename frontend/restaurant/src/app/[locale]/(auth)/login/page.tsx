@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import {
@@ -13,12 +13,23 @@ import {
 import { useRouter } from "@/i18n/navigation";
 import LanguageSwitcher from "@/components/shared/LanguageSwitcher";
 import ThemeToggle from "@/components/shared/ThemeToggle";
-import { ApiError, getMe, login, logout } from "@/lib/api";
+import { ApiError, getMe, login, logout, type UserProfile } from "@/lib/api";
 
 type FormErrors = {
   email?: string;
   password?: string;
 };
+
+// Where to send the user after login: the ?next= param when it is a safe
+// relative path inside this app, otherwise the dashboard. A leading locale
+// segment is stripped because the router adds the current locale itself.
+function safeNextPath(): string {
+  if (typeof window === "undefined") return "/dashboard";
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/dashboard";
+  const stripped = next.replace(/^\/(en|ar)(?=\/|$)/, "");
+  return stripped === "" ? "/dashboard" : stripped;
+}
 
 export default function LoginPage() {
   const t = useTranslations("auth.login");
@@ -26,9 +37,34 @@ export default function LoginPage() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [errors, setErrors] = useState<FormErrors>({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // Already logged in as a restaurant owner? Skip the form and go where
+  // the user was headed. A failed check just means "not logged in".
+  useEffect(() => {
+    let active = true;
+    const checkSession = async () => {
+      try {
+        const me = await getMe();
+        if (!active) return;
+        if (me.role === "restaurant_owner") {
+          router.replace(safeNextPath());
+        }
+      } catch {
+        // Not logged in (or session expired): stay on the login page.
+        // apiFetch skips its login redirect when already on /login.
+      } finally {
+        if (active) setIsCheckingSession(false);
+      }
+    };
+    void checkSession();
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const validateForm = (formData: FormData): FormErrors => {
     const formErrors: FormErrors = {};
@@ -73,7 +109,16 @@ export default function LoginPage() {
       await login(email, password);
       // The backend does not have a separate restaurant login: any account can
       // call /api/auth/login, so verify the role before entering.
-      const me = await getMe();
+      let me: UserProfile;
+      try {
+        me = await getMe();
+      } catch (caught) {
+        // Login succeeded but the session cannot be verified (e.g. the
+        // cookies were dropped): clear any half-open session before
+        // showing the error instead of leaving the user half logged in.
+        await logout().catch(() => undefined);
+        throw caught;
+      }
       if (me.role !== "restaurant_owner") {
         await logout().catch(() => undefined);
         setError(t("notOwner"));
@@ -83,7 +128,7 @@ export default function LoginPage() {
       setErrors({});
       form.reset();
       setShowPassword(false);
-      router.replace("/dashboard");
+      router.replace(safeNextPath());
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         setError(t("invalidCredentials"));
@@ -122,6 +167,12 @@ export default function LoginPage() {
         </section>
 
         <section className="mx-auto w-full max-w-md rounded-3xl border border-black/5 bg-[var(--surface-color)] p-6 sm:p-8 dark:border-white/8">
+          {isCheckingSession ? (
+            <p className="py-10 text-center text-sm font-bold text-[var(--foreground)]/60">
+              {t("checkingSession")}
+            </p>
+          ) : (
+            <>
           <h2 className="text-2xl font-black text-[var(--foreground)]">{t("title")}</h2>
           <p className="mt-2 text-sm text-[var(--foreground)]/60">{t("welcome")}</p>
 
@@ -185,6 +236,8 @@ export default function LoginPage() {
               {isLoading ? t("submitting") : t("submit")}
             </button>
           </form>
+            </>
+          )}
         </section>
       </main>
     </div>

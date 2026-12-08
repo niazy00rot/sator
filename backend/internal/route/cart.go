@@ -8,12 +8,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterCartRoutes(api *gin.RouterGroup, h *controller.CartController, authz middleware.PermissionChecker) {
+func RegisterCartRoutes(api *gin.RouterGroup, h *controller.CartController, authz middleware.PermissionChecker, loadUser middleware.UserStatusLoader) {
 	readCart := middleware.RequirePermission(authz, service.PermCartReadOwn)
 	updateCart := middleware.RequirePermission(authz, service.PermCartUpdateOwn)
 	checkout := middleware.RequirePermission(authz, service.PermOrderCreate)
 
-	priv := api.Group("", middleware.Authenticate())
+	priv := api.Group("", middleware.Authenticate(loadUser))
 	{
 		priv.GET("/cart", readCart, h.GetCart)
 		priv.POST("/cart/items", updateCart, h.AddItem)

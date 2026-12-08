@@ -26,6 +26,15 @@
     "plugins": [
       "expo-router",
       [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": ["ar", "en"],
+            "android": ["ar", "en"]
+          }
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "يستخدم التطبيق موقعك لإرساله مع حالة التوصيل."
@@ -38,7 +47,8 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": true,

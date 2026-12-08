@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantController, authz middleware.PermissionChecker) {
+func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantController, authz middleware.PermissionChecker, loadUser middleware.UserStatusLoader) {
 	canCreate := middleware.RequirePermission(authz, service.PermRestaurantCreate)
 	isAdmin := middleware.RequirePermission(authz, service.PermRestaurantManageAny)
 
@@ -19,7 +19,7 @@ func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantCont
 		pub.GET("/restaurant-categories", h.ListCategories)
 	}
 
-	priv := api.Group("", middleware.Authenticate())
+	priv := api.Group("", middleware.Authenticate(loadUser))
 	{
 		priv.GET("/restaurants/mine", h.ListMine)
 		priv.POST("/restaurants", canCreate, h.Create)

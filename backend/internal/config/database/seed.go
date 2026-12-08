@@ -281,7 +281,6 @@ func seedUsers(
 			Phone:        seed.Phone,
 			PasswordHash: string(passwordHash),
 			RoleID:       role.ID,
-			IsVerified:   true,
 			IsActive:     true,
 		}
 

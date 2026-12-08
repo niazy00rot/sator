@@ -8,12 +8,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterDriverRoutes(api *gin.RouterGroup, h *controller.DriverController, authz middleware.PermissionChecker) {
+func RegisterDriverRoutes(api *gin.RouterGroup, h *controller.DriverController, authz middleware.PermissionChecker, loadUser middleware.UserStatusLoader) {
 	// Restaurant owners need the driver list to assign deliveries;
 	// admins hold every permission, so this covers both.
 	canAssign := middleware.RequirePermission(authz, service.PermOrderUpdateRestaurant)
 
-	priv := api.Group("", middleware.Authenticate())
+	priv := api.Group("", middleware.Authenticate(loadUser))
 	{
 		priv.GET("/drivers", canAssign, h.ListDrivers)
 	}

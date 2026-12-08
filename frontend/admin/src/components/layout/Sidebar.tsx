@@ -22,11 +22,13 @@ import { useState } from "react";
 
 export default function Sidebar({ children }: { children: React.ReactNode }) {
   const t = useTranslations("nav");
+  const tc = useTranslations("common");
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAdmin();
   const [menuOpen, setMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
 
   const navItems = [
     { href: "/dashboard", label: t("dashboard"), icon: MdDashboard },
@@ -40,14 +42,33 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
+    setLogoutError("");
     try {
       await logout();
-    } catch {
-      // Even if the server call fails, the session is over locally.
-    } finally {
       router.replace("/login");
+    } catch {
+      // HttpOnly cookies can only be cleared by the backend: a failed
+      // logout leaves the session alive, so stay on the page and offer a
+      // retry instead of pretending the user is logged out.
+      setLogoutError(t("logoutFailed"));
+    } finally {
+      setIsLoggingOut(false);
     }
   };
+
+  const logoutErrorBlock = logoutError ? (
+    <div className="mt-3 rounded-2xl bg-red-500/10 px-3 py-2.5">
+      <p className="text-xs font-bold text-red-600">{logoutError}</p>
+      <button
+        type="button"
+        onClick={() => void handleLogout()}
+        disabled={isLoggingOut}
+        className="mt-1.5 cursor-pointer text-xs font-black text-[var(--primary-color)] hover:underline disabled:opacity-50"
+      >
+        {tc("retry")}
+      </button>
+    </div>
+  ) : null;
 
   const nav = (
     <nav aria-label={t("primaryNavigation")} className="flex flex-col gap-1">
@@ -102,6 +123,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
             <MdLogout />
           </button>
         </div>
+        {logoutErrorBlock}
       </aside>
 
       {/* Mobile top bar + drawer */}
@@ -138,6 +160,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
               <MdLogout size={20} />
               {t("logout")}
             </button>
+            {logoutErrorBlock}
           </div>
         )}
 

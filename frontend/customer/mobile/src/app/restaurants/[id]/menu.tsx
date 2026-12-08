@@ -73,7 +73,7 @@ export default function RestaurantMenuScreen() {
       });
     } catch (caughtError) {
       if (getErrorStatus(caughtError) === 401) {
-        router.push('/login');
+        router.replace('/login');
       } else {
         setActionError(getErrorMessage(caughtError, 'This product could not be added to your cart.'));
       }

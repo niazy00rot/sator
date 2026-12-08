@@ -19,13 +19,17 @@ import { useRestaurant } from "@/lib/restaurant-context";
 import { logout } from "@/lib/api";
 import { useState } from "react";
 
+const SELECTED_RESTAURANT_KEY = "sator:selected-restaurant-id";
+
 export default function Sidebar({ children }: { children: React.ReactNode }) {
   const t = useTranslations("nav");
+  const tc = useTranslations("common");
   const pathname = usePathname();
   const router = useRouter();
   const { user, restaurants, selected, selectRestaurant } = useRestaurant();
   const [menuOpen, setMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
   const navItems = [
     { href: "/dashboard", label: t("dashboard"), icon: MdDashboard },
@@ -38,14 +42,35 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
+    setLogoutFailed(false);
     try {
       await logout();
-    } catch {
-      // Even if the server call fails, the session is over locally.
-    } finally {
+      // Only after the server confirms the session is gone: clear the
+      // per-account local state, then leave the dashboard.
+      window.localStorage.removeItem(SELECTED_RESTAURANT_KEY);
       router.replace("/login");
+    } catch {
+      // The HttpOnly cookies are still alive, so the user is still logged
+      // in: stay here and offer a retry instead of pretending to log out.
+      setLogoutFailed(true);
+    } finally {
+      setIsLoggingOut(false);
     }
   };
+
+  const logoutError = logoutFailed ? (
+    <div className="rounded-2xl bg-red-500/10 px-4 py-3">
+      <p className="text-xs font-bold text-red-600">{t("logoutFailed")}</p>
+      <button
+        type="button"
+        onClick={() => void handleLogout()}
+        disabled={isLoggingOut}
+        className="mt-2 cursor-pointer text-xs font-black text-red-600 underline disabled:opacity-60"
+      >
+        {tc("retry")}
+      </button>
+    </div>
+  ) : null;
 
   const nav = (
     <nav aria-label={t("primaryNavigation")} className="flex flex-col gap-1">
@@ -120,6 +145,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
             <MdLogout />
           </button>
         </div>
+        {logoutError && <div className="mt-3">{logoutError}</div>}
       </aside>
 
       {/* Mobile top bar + drawer */}
@@ -175,6 +201,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
               <MdLogout size={20} />
               {t("logout")}
             </button>
+            {logoutError && <div className="mt-3">{logoutError}</div>}
           </div>
         )}
 

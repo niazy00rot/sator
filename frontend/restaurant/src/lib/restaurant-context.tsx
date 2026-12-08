@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { ApiError, listMyRestaurants, type Restaurant, type UserProfile } from "@/lib/api";
+import { listMyRestaurants, type Restaurant, type UserProfile } from "@/lib/api";
 
 type RestaurantContextValue = {
   user: UserProfile | null;
@@ -114,8 +114,4 @@ export function useRestaurant(): RestaurantContextValue {
     throw new Error("useRestaurant must be used inside RestaurantProvider");
   }
   return ctx;
-}
-
-export function isUnauthorized(caught: unknown): boolean {
-  return caught instanceof ApiError && caught.status === 401;
 }

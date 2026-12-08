@@ -25,3 +25,7 @@ export function useAdmin(): AdminContextValue {
 export function isUnauthorized(caught: unknown): boolean {
   return caught instanceof ApiError && caught.status === 401;
 }
+
+export function isForbidden(caught: unknown): boolean {
+  return caught instanceof ApiError && caught.status === 403;
+}

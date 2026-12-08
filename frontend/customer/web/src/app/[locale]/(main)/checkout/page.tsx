@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { MdCheckCircle } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import { ApiError, apiFetch, dispatchAuthChanged } from "@/lib/api";
 
 const cartUpdatedEvent = "sator:cart-updated";
 
@@ -58,20 +59,9 @@ export default function CheckoutPage() {
 
     const loadCart = async () => {
       try {
-        const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-        if (!apiBaseUrl) {
-          throw new Error(t("loadError"));
-        }
-
-        const response = await fetch(`${apiBaseUrl}/api/cart`, {
-          credentials: "include",
-        });
+        const response = await apiFetch("/api/cart");
         if (response.status === 404) {
           if (active) setCart(null);
-          return;
-        }
-        if (response.status === 401) {
-          if (active) setError(t("loginRequired"));
           return;
         }
         if (!response.ok) {
@@ -82,7 +72,16 @@ export default function CheckoutPage() {
         if (active) setCart(data);
       } catch (caughtError) {
         console.error("Failed to load checkout cart:", caughtError);
+        // A 401 is redirected to login centrally by apiFetch.
+        if (caughtError instanceof ApiError && caughtError.status === 401) {
+          return;
+        }
         if (active) {
+          if (caughtError instanceof ApiError && caughtError.status === 403) {
+            dispatchAuthChanged();
+            setError(t("wrongAccountType"));
+            return;
+          }
           setError(
             caughtError instanceof Error ? caughtError.message : t("loadError"),
           );
@@ -107,19 +106,13 @@ export default function CheckoutPage() {
     setIsPlacingOrder(true);
 
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-      if (!apiBaseUrl) {
-        throw new Error(t("checkoutError"));
-      }
-
       const deliveryAddress = String(
         formData.get("delivery_address") ?? "",
       ).trim();
       const legacyArea = Array.from(deliveryAddress).slice(0, 100).join("");
-      const response = await fetch(`${apiBaseUrl}/api/cart/checkout`, {
+      const response = await apiFetch("/api/cart/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({
           delivery_city: String(formData.get("delivery_city") ?? "").trim(),
           delivery_address: deliveryAddress,
@@ -133,9 +126,6 @@ export default function CheckoutPage() {
         }),
       });
 
-      if (response.status === 401) {
-        throw new Error(t("loginRequired"));
-      }
       if (!response.ok) {
         const errorPayload: unknown = await response.json().catch(() => null);
         const apiError =
@@ -171,6 +161,15 @@ export default function CheckoutPage() {
       window.dispatchEvent(new Event(cartUpdatedEvent));
     } catch (caughtError) {
       console.error("Failed to place order:", caughtError);
+      // A 401 is redirected to login centrally by apiFetch.
+      if (caughtError instanceof ApiError && caughtError.status === 401) {
+        return;
+      }
+      if (caughtError instanceof ApiError && caughtError.status === 403) {
+        dispatchAuthChanged();
+        setError(t("wrongAccountType"));
+        return;
+      }
       setError(
         caughtError instanceof Error
           ? caughtError.message

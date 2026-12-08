@@ -19,5 +19,17 @@
   "phone": "رقم الهاتف",
   "role": "نوع الحساب",
   "notProvided": "غير متوفر",
-  "loadError": "تعذر تحميل الملف الشخصي. حاول مرة أخرى."
+  "loadError": "تعذر تحميل الملف الشخصي. حاول مرة أخرى.",
+  "wrongAccountType": "هذا الحساب لا يمكنه استخدام تطبيق العملاء.",
+  "switchAccount": "تبديل الحساب",
+  "changePasswordTitle": "تغيير كلمة المرور",
+  "currentPassword": "كلمة المرور الحالية",
+  "newPassword": "كلمة المرور الجديدة",
+  "confirmNewPassword": "تأكيد كلمة المرور الجديدة",
+  "changePassword": "تغيير كلمة المرور",
+  "changingPassword": "جارٍ تغيير كلمة المرور...",
+  "passwordChanged": "تم تغيير كلمة المرور.",
+  "changePasswordError": "تعذر تغيير كلمة المرور. تحقق من كلمة المرور الحالية وحاول مرة أخرى.",
+  "passwordTooShort": "يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.",
+  "passwordsDoNotMatch": "كلمتا المرور الجديدتان غير متطابقتين."
 }

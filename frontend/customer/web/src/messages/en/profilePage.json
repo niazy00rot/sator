@@ -19,5 +19,17 @@
   "phone": "Phone number",
   "role": "Account type",
   "notProvided": "Not provided",
-  "loadError": "Your profile could not be loaded. Please try again."
+  "loadError": "Your profile could not be loaded. Please try again.",
+  "wrongAccountType": "This account cannot use the customer app.",
+  "switchAccount": "Switch account",
+  "changePasswordTitle": "Change password",
+  "currentPassword": "Current password",
+  "newPassword": "New password",
+  "confirmNewPassword": "Confirm new password",
+  "changePassword": "Change password",
+  "changingPassword": "Changing password...",
+  "passwordChanged": "Your password has been changed.",
+  "changePasswordError": "Your password could not be changed. Please check your current password and try again.",
+  "passwordTooShort": "The new password must be at least 8 characters.",
+  "passwordsDoNotMatch": "The new passwords do not match."
 }

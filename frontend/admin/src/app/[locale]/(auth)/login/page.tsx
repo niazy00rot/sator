@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import {
@@ -20,6 +20,19 @@ type FormErrors = {
   password?: string;
 };
 
+// Safe ?next= target: a relative path inside this app. Any locale prefix
+// is stripped because next-intl's router adds the current locale itself
+// (passing "/en/..." through it would double-prefix for non-default
+// locales). Falls back to the dashboard for anything unsafe or login-like.
+function getSafeNext(): string {
+  if (typeof window === "undefined") return "/dashboard";
+  const raw = new URLSearchParams(window.location.search).get("next") ?? "";
+  if (!raw.startsWith("/") || raw.startsWith("//")) return "/dashboard";
+  const stripped = raw.replace(/^\/(en|ar)(?=\/|$)/, "") || "/";
+  if (stripped === "/login") return "/dashboard";
+  return stripped;
+}
+
 export default function LoginPage() {
   const t = useTranslations("auth.login");
   const router = useRouter();
@@ -29,6 +42,23 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // Already signed in as admin: skip the form and go where the user was
+  // headed. A non-admin session stays put — the form below logs it out
+  // if the user signs in with the wrong account type.
+  useEffect(() => {
+    let active = true;
+    void getMe()
+      .then((me) => {
+        if (active && me.role === "admin") {
+          router.replace(getSafeNext());
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const validateForm = (formData: FormData): FormErrors => {
     const formErrors: FormErrors = {};
@@ -77,13 +107,15 @@ export default function LoginPage() {
       if (me.role !== "admin") {
         await logout().catch(() => undefined);
         setError(t("notAdmin"));
+        form.reset();
+        setShowPassword(false);
         return;
       }
       setSuccess(t("success"));
       setErrors({});
       form.reset();
       setShowPassword(false);
-      router.replace("/dashboard");
+      router.replace(getSafeNext());
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         setError(t("invalidCredentials"));

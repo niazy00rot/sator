@@ -6,6 +6,7 @@ import { MdRestaurant } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
 import AddToCartButton from "@/components/cart/AddToCartButton";
+import { getApiBaseUrl } from "@/lib/api";
 
 type MenuProduct = {
   id: string;
@@ -32,7 +33,7 @@ type RestaurantMenuPageProps = {
 
 async function fetchRestaurant(id: string): Promise<Restaurant> {
   const response = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/restaurants/${id}`,
+    `${getApiBaseUrl()}/api/restaurants/${id}`,
   );
   if (!response.ok) {
     throw new Error(`Restaurant API returned HTTP ${response.status}`);
@@ -42,7 +43,7 @@ async function fetchRestaurant(id: string): Promise<Restaurant> {
 }
 
 async function fetchRestaurantMenu(id: string): Promise<MenuCategory[]> {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/restaurants/${id}/menu`);
+  const response = await fetch(`${getApiBaseUrl()}/api/restaurants/${id}/menu`);
 
   return response.json();
 }

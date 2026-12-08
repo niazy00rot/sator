@@ -35,5 +35,6 @@
   "loadError": "Your cart could not be loaded. Please try again.",
   "removeError": "This item could not be removed. Please try again.",
   "quantityUpdateError": "The quantity could not be updated. Please try again.",
-  "loginRequired": "Please log in to view your cart."
+  "loginRequired": "Please log in to view your cart.",
+  "wrongAccountType": "This account cannot use the customer app. Please log in with a customer account."
 }

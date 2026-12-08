@@ -1,7 +1,8 @@
 
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   MdEmail,
@@ -11,6 +12,15 @@ import {
 } from "react-icons/md";
 
 import { Link, useRouter } from "@/i18n/navigation";
+import {
+  ApiError,
+  apiFetch,
+  dispatchAuthChanged,
+  getMe,
+  getSafeRedirectPath,
+  logout,
+  stripLocalePrefix,
+} from "@/lib/api";
 
 type FormErrors = {
   email?: string;
@@ -18,8 +28,27 @@ type FormErrors = {
 };
 
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const t = useTranslations("auth.login");
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // Destination requested before the redirect to login (?next=), and the
+  // reason for the redirect (?reason=wrong-role) — read during render.
+  const nextPath = stripLocalePrefix(
+    getSafeRedirectPath(searchParams.get("next")),
+  );
+  const notice =
+    searchParams.get("reason") === "wrong-role"
+      ? t("wrongAccountType")
+      : "";
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -28,7 +57,41 @@ export default function LoginPage() {
 
   useEffect(() => {
     document.title = "Login | Sator";
-  }, []);
+
+    // Already signed in: go straight to the requested destination.
+    let active = true;
+    const checkSession = async () => {
+      try {
+        const user = await getMe({ redirectOnUnauthenticated: false });
+        if (!active) return;
+        if (user.role.toLowerCase() === "customer") {
+          router.replace(nextPath);
+          return;
+        }
+        // Signed in with the wrong account type: clear it.
+        try {
+          await logout();
+        } catch (logoutError) {
+          console.error("Failed to clear non-customer session:", logoutError);
+        }
+        dispatchAuthChanged();
+        setError(t("customerOnlyError"));
+      } catch (caughtError) {
+        // 401 (logged out) is the normal case here; anything else is
+        // logged and the login form stays usable.
+        if (
+          caughtError instanceof ApiError &&
+          caughtError.status !== 401
+        ) {
+          console.error("Failed to check session:", caughtError);
+        }
+      }
+    };
+    void checkSession();
+    return () => {
+      active = false;
+    };
+  }, [nextPath, router, t]);
 
   const validateForm = (formData: FormData): FormErrors => {
     const errors: FormErrors = {};
@@ -71,17 +134,11 @@ export default function LoginPage() {
     const password = String(formData.get("password"));
 
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-      if (!apiBaseUrl) {
-        throw new Error("Authentication service is not configured");
-      }
-
-      const response = await fetch(`${apiBaseUrl}/api/auth/login`, {
+      const response = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        credentials: "include",
         body: JSON.stringify({
           email,
           password,
@@ -116,16 +173,14 @@ export default function LoginPage() {
           : null;
       if (typeof role !== "string" || role.toLowerCase() !== "customer") {
         try {
-          const logoutResponse = await fetch(`${apiBaseUrl}/api/auth/logout`, {
-            method: "POST",
-            credentials: "include",
-          });
+          const logoutResponse = await logout();
           if (!logoutResponse.ok) {
             console.error(`Failed to clear non-customer session (HTTP ${logoutResponse.status})`);
           }
         } catch (logoutError) {
           console.error("Failed to clear non-customer session:", logoutError);
         }
+        dispatchAuthChanged();
         setError(t("customerOnlyError"));
         return;
       }
@@ -133,7 +188,8 @@ export default function LoginPage() {
       setErrors({});
       form.reset();
       setShowPassword(false);
-      router.replace("/");
+      dispatchAuthChanged();
+      router.replace(nextPath);
     } catch (error) {
       setError(
         error instanceof Error
@@ -295,17 +351,7 @@ export default function LoginPage() {
               {renderFieldError("password", "password-error")}
             </label>
 
-            <div className="flex items-center justify-between gap-4 text-sm">
-              <label className="flex items-center gap-2 font-medium text-[var(--foreground)]/65">
-                <input
-                  type="checkbox"
-                  name="remember"
-                  className="size-4 accent-[var(--primary-color)]"
-                />
-
-                {t("remember")}
-              </label>
-
+            <div className="flex items-center justify-end gap-4 text-sm">
               <Link
                 href="/forgot-password"
                 className="font-bold text-[var(--primary-color)] hover:text-[var(--primary-hover)]"
@@ -324,6 +370,19 @@ export default function LoginPage() {
                 : t("submit")}
             </button>
           </form>
+
+          {notice && (
+            <div
+              role="status"
+              className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/5 px-4 py-3"
+            >
+              <span className="mt-0.5 font-bold text-amber-600">!</span>
+
+              <p className="text-sm leading-6 text-amber-700 dark:text-amber-500">
+                {notice}
+              </p>
+            </div>
+          )}
 
           {error && (
             <div

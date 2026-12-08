@@ -12,6 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Brand } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { DeliveryStatus } from '@/lib/api';
+import { dateLocale, type Language, type TranslationKey } from '@/lib/i18n';
+import { useLanguage } from '@/lib/preferences';
 
 export function Screen({ children }: { children: ReactNode }) {
   const theme = useTheme();
@@ -114,7 +116,7 @@ export function TextField({
             color: theme.text,
             borderColor: theme.textSecondary,
             backgroundColor: theme.backgroundElement,
-            textAlign: 'right',
+            textAlign: 'start',
           },
         ]}
         value={value}
@@ -131,21 +133,24 @@ export function TextField({
 
 const STATUS_META: Record<
   DeliveryStatus,
-  { label: string; background: string; color: string }
+  { labelKey: TranslationKey; background: string; color: string }
 > = {
-  pending: { label: 'بانتظار التعيين', background: '#F3EDE2', color: '#746E68' },
-  assigned: { label: 'تم التعيين', background: '#FBE2D8', color: '#C93200' },
-  picked_up: { label: 'تم الاستلام', background: '#FBE2D8', color: '#C93200' },
-  on_the_way: { label: 'في الطريق', background: '#FBE2D8', color: '#C93200' },
-  delivered: { label: 'تم التوصيل', background: '#DDF0E4', color: '#17834D' },
-  cancelled: { label: 'ملغي', background: '#F3EDE2', color: '#C52C2C' },
+  pending: { labelKey: 'status.pending', background: '#F3EDE2', color: '#746E68' },
+  assigned: { labelKey: 'status.assigned', background: '#FBE2D8', color: '#C93200' },
+  picked_up: { labelKey: 'status.pickedUp', background: '#FBE2D8', color: '#C93200' },
+  on_the_way: { labelKey: 'status.onTheWay', background: '#FBE2D8', color: '#C93200' },
+  delivered: { labelKey: 'status.delivered', background: '#DDF0E4', color: '#17834D' },
+  cancelled: { labelKey: 'status.cancelled', background: '#F3EDE2', color: '#C52C2C' },
 };
 
 export function StatusBadge({ status }: { status: DeliveryStatus }) {
+  const { t } = useLanguage();
   const meta = STATUS_META[status];
   return (
     <View style={[styles.badge, { backgroundColor: meta.background }]}>
-      <Text style={[styles.badgeText, { color: meta.color }]}>{meta.label}</Text>
+      <Text style={[styles.badgeText, { color: meta.color }]}>
+        {t(meta.labelKey)}
+      </Text>
     </View>
   );
 }
@@ -163,14 +168,14 @@ export function Card({ children }: { children: ReactNode }) {
   );
 }
 
-export function formatPrice(value: number) {
-  return `${value.toFixed(2)} ج.م`;
+export function formatPrice(value: number, language: Language) {
+  return `${value.toFixed(2)} ${language === 'ar' ? 'ج.م' : 'EGP'}`;
 }
 
-export function formatDateTime(value: string | null) {
+export function formatDateTime(value: string | null, language: Language) {
   if (!value) return '—';
   const date = new Date(value);
-  return date.toLocaleString('ar-EG', {
+  return date.toLocaleString(dateLocale(language), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -183,7 +188,7 @@ const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   loadingText: { fontSize: 15 },
   errorBox: { borderRadius: 10, padding: 12, marginVertical: 8 },
-  errorText: { fontSize: 14, fontWeight: '700', textAlign: 'right' },
+  errorText: { fontSize: 14, fontWeight: '700', textAlign: 'start' },
   button: {
     borderRadius: 12,
     paddingVertical: 15,
@@ -203,7 +208,7 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: { fontSize: 16, fontWeight: '700' },
   field: { marginVertical: 8 },
-  fieldLabel: { fontSize: 14, fontWeight: '700', marginBottom: 6, textAlign: 'right' },
+  fieldLabel: { fontSize: 14, fontWeight: '700', marginBottom: 6, textAlign: 'start' },
   input: {
     borderWidth: 1,
     borderRadius: 12,

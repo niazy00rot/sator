@@ -1,6 +1,8 @@
 // API client for the Sator backend. Mirrors the customer mobile app:
 // base URL from EXPO_PUBLIC_API_URL, cookie auth (credentials: 'include'),
 // no token is stored on the device.
+import { router } from 'expo-router';
+
 function getApiBaseUrl() {
   const url = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
   if (!url) {
@@ -9,23 +11,72 @@ function getApiBaseUrl() {
   return url;
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+function buildUrl(path: string) {
   const baseUrl = getApiBaseUrl();
   const requestPath = baseUrl.endsWith('/api') && path.startsWith('/api/')
     ? path.slice(4)
     : path;
+  return `${baseUrl}${requestPath}`;
+}
+
+// Auth endpoints never trigger a refresh: a 401 there means bad credentials
+// (login), an already-dead session (logout) or the refresh itself failing.
+function isAuthPath(path: string) {
+  return (
+    path.startsWith('/api/auth/login') ||
+    path.startsWith('/api/auth/refresh') ||
+    path.startsWith('/api/auth/logout')
+  );
+}
+
+// Single-flight refresh: concurrent 401s share one refresh request instead
+// of racing each other and revoking each other's tokens.
+let refreshPromise: Promise<boolean> | null = null;
+
+function refreshSession(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      // Raw fetch on purpose: this must not recurse into apiRequest.
+      const response = await fetch(buildUrl('/api/auth/refresh'), {
+        method: 'POST',
+        credentials: 'include',
+      });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  _isRetry = false,
+): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(`${baseUrl}${requestPath}`, {
+  const response = await fetch(buildUrl(path), {
     ...options,
     credentials: 'include',
     headers,
   });
+
+  // The access token lives 15 minutes: on 401, refresh once and retry the
+  // original request. If the refresh fails the session is gone — send the
+  // user to the login screen instead of leaving a dead-end error screen.
+  if (response.status === 401 && !_isRetry && !isAuthPath(path)) {
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      return apiRequest<T>(path, options, true);
+    }
+    router.replace('/login');
+  }
 
   if (!response.ok) {
     let message = `Request failed (HTTP ${response.status})`;
@@ -168,17 +219,50 @@ export async function login(email: string, password: string) {
   });
 }
 
-export async function logout() {
+export async function logout(): Promise<boolean> {
+  // Local state is cleared even when the server call fails: the user asked
+  // to log out, and the caller decides how to surface the failure.
+  clearRestaurantCache();
   try {
     await apiRequest('/api/auth/logout', { method: 'POST' });
+    return true;
   } catch {
     // Logging out is best-effort: the session cookie may already be gone.
+    return false;
   }
+}
+
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+) {
+  await apiRequest('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  });
 }
 
 export async function getMe(): Promise<UserProfile> {
   const payload = await apiRequest<{ message: string; data: UserProfile }>('/api/auth/me');
   return payload.data;
+}
+
+/**
+ * Guard for protected screens: returns the profile when the signed-in user
+ * is a delivery driver, otherwise logs the session out and sends the user
+ * to the login screen. Returns null after redirecting, so callers stop.
+ */
+export async function requireDeliveryDriver(): Promise<UserProfile | null> {
+  const me = await getMe();
+  if (me.role !== 'delivery_man') {
+    await logout();
+    router.replace('/login');
+    return null;
+  }
+  return me;
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +315,12 @@ export async function updateDeliveryLocation(
 // restaurant are fetched alongside it. Restaurants are cached per id because
 // several deliveries usually belong to the same few restaurants.
 const restaurantCache = new Map<string, Promise<Restaurant>>();
+
+/** Drop all cached restaurants — called on logout so the next driver never
+ * sees the previous driver's cached data. */
+export function clearRestaurantCache() {
+  restaurantCache.clear();
+}
 
 export function getCachedRestaurant(id: string): Promise<Restaurant> {
   const cached = restaurantCache.get(id);

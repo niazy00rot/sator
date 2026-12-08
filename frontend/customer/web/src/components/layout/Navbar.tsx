@@ -8,52 +8,82 @@ import { MdClose, MdMenu } from "react-icons/md";
 import { CgProfile } from "react-icons/cg";
 
 
-import { Link, usePathname } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import LanguageSwitcher from "@/components/shared/LanguageSwitcher";
 import ThemeToggle from "@/components/shared/ThemeToggle";
+import {
+  AUTH_CHANGED_EVENT,
+  ApiError,
+  apiFetch,
+  dispatchAuthChanged,
+  getMe,
+  logout,
+} from "@/lib/api";
 
 const cartUpdatedEvent = "sator:cart-updated";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [isWrongAccountType, setIsWrongAccountType] = useState(false);
   const [cartItemCount, setCartItemCount] = useState(0);
   const pathname = usePathname();
+  const router = useRouter();
   const t = useTranslations("nav");
 
   useEffect(() => {
     let active = true;
-    const handleAuthChange = () => {
-      active = false;
-      setIsAuthenticated(false);
-      setCartItemCount(0);
-    };
-    window.addEventListener("sator:auth-changed", handleAuthChange);
 
     const checkAuthentication = async () => {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`, {
-          credentials: "include",
-        });
-
-        if (response.ok) {
-          if (active) setIsAuthenticated(true);
-        } else if (response.status === 401) {
-          if (active) setIsAuthenticated(false);
-        } else {
-          throw new Error(`Authentication check failed (HTTP ${response.status})`);
+        const user = await getMe({ redirectOnUnauthenticated: false });
+        if (!active) return;
+        if (user.role.toLowerCase() !== "customer") {
+          // Signed in with the wrong account type: clear the session and
+          // bounce to login with an explanation.
+          setIsAuthenticated(false);
+          setCartItemCount(0);
+          try {
+            await logout();
+          } catch (error) {
+            console.error("Failed to clear non-customer session:", error);
+          }
+          dispatchAuthChanged();
+          router.replace("/login?reason=wrong-role");
+          return;
         }
+        setIsWrongAccountType(false);
+        setIsAuthenticated(true);
       } catch (error) {
+        if (!active) return;
+        if (error instanceof ApiError && error.status === 403) {
+          // Disabled account / forbidden: show the friendly banner
+          // instead of a raw backend error.
+          setIsWrongAccountType(true);
+          setIsAuthenticated(false);
+          setCartItemCount(0);
+          return;
+        }
+        if (error instanceof ApiError && error.status === 401) {
+          setIsAuthenticated(false);
+          setCartItemCount(0);
+          return;
+        }
         console.error("Failed to check authentication status:", error);
       }
     };
 
+    const handleAuthChange = () => {
+      void checkAuthentication();
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChange);
+
     void checkAuthentication();
     return () => {
       active = false;
-      window.removeEventListener("sator:auth-changed", handleAuthChange);
+      window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChange);
     };
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (isAuthenticated !== true) {
@@ -63,19 +93,10 @@ export default function Navbar() {
     let active = true;
     const loadCartCount = async () => {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/cart`, {
-          credentials: "include",
-        });
+        const response = await apiFetch("/api/cart");
 
         if (response.status === 404) {
           if (active) setCartItemCount(0);
-          return;
-        }
-        if (response.status === 401) {
-          if (active) {
-            setIsAuthenticated(false);
-            setCartItemCount(0);
-          }
           return;
         }
         if (!response.ok) {
@@ -89,6 +110,17 @@ export default function Navbar() {
           );
         }
       } catch (error) {
+        // 401s are redirected centrally by apiFetch; 403s surface the
+        // wrong-account banner.
+        if (error instanceof ApiError && error.status === 401) return;
+        if (error instanceof ApiError && error.status === 403) {
+          if (active) {
+            setIsWrongAccountType(true);
+            setIsAuthenticated(false);
+            setCartItemCount(0);
+          }
+          return;
+        }
         console.error("Failed to load cart count:", error);
       }
     };
@@ -100,6 +132,19 @@ export default function Navbar() {
       window.removeEventListener(cartUpdatedEvent, loadCartCount);
     };
   }, [isAuthenticated]);
+
+  const handleSwitchAccount = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error("Failed to log out:", error);
+    }
+    dispatchAuthChanged();
+    setIsWrongAccountType(false);
+    setIsAuthenticated(false);
+    setCartItemCount(0);
+    router.replace("/login?reason=wrong-role");
+  };
 
   const navItems = [
     { href: "/", label: t("home") },
@@ -214,6 +259,26 @@ export default function Navbar() {
           </button>
         </div>
       </div>
+
+      {isWrongAccountType && (
+        <div
+          role="alert"
+          className="border-t border-black/5 bg-amber-500/10 px-5 py-3 dark:border-white/8"
+        >
+          <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 sm:px-8">
+            <p className="text-sm font-semibold text-[var(--foreground)]">
+              {t("wrongAccountType")}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleSwitchAccount()}
+              className="inline-flex h-9 items-center rounded-full bg-[var(--primary-color)] px-4 text-xs font-bold text-white"
+            >
+              {t("switchAccount")}
+            </button>
+          </div>
+        </div>
+      )}
 
       <nav
         className={`overflow-hidden border-t border-black/5 px-5 lg:hidden dark:border-white/8 ${

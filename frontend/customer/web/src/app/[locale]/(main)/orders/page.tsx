@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { MdReceiptLong } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import { ApiError, apiFetch, dispatchAuthChanged } from "@/lib/api";
 
 const pageSize = 10;
 
@@ -89,7 +90,6 @@ export default function OrdersPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
-  const [isUnauthenticated, setIsUnauthenticated] = useState(false);
   const [error, setError] = useState("");
 
   const priceFormatter = new Intl.NumberFormat(locale, {
@@ -109,19 +109,9 @@ export default function OrdersPage() {
       setError("");
 
       try {
-        const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-        if (!apiBaseUrl) {
-          throw new Error(t("loadError"));
-        }
-
-        const response = await fetch(
-          `${apiBaseUrl}/api/orders/mine?page=${page}&page_size=${pageSize}`,
-          { credentials: "include" },
+        const response = await apiFetch(
+          `/api/orders/mine?page=${page}&page_size=${pageSize}`,
         );
-        if (response.status === 401) {
-          if (active) setIsUnauthenticated(true);
-          return;
-        }
         if (!response.ok) {
           throw new Error(t("loadError"));
         }
@@ -134,11 +124,19 @@ export default function OrdersPage() {
         if (active) {
           setOrders(payload.items);
           setTotal(payload.total);
-          setIsUnauthenticated(false);
         }
       } catch (caughtError) {
         console.error("Failed to load customer orders:", caughtError);
+        // A 401 is redirected to login centrally by apiFetch.
+        if (caughtError instanceof ApiError && caughtError.status === 401) {
+          return;
+        }
         if (active) {
+          if (caughtError instanceof ApiError && caughtError.status === 403) {
+            dispatchAuthChanged();
+            setError(t("wrongAccountType"));
+            return;
+          }
           setError(
             caughtError instanceof Error ? caughtError.message : t("loadError"),
           );
@@ -187,18 +185,6 @@ export default function OrdersPage() {
           <p className="mt-8 text-sm text-[var(--foreground)]/60" role="status">
             {t("loading")}
           </p>
-        ) : isUnauthenticated ? (
-          <section className="mt-8 max-w-xl rounded-3xl border border-[var(--foreground)]/8 bg-[var(--surface-color)]/35 p-7">
-            <p className="text-[var(--foreground)]/70">
-              {t("loginRequired")}
-            </p>
-            <Link
-              href="/login"
-              className="mt-5 inline-flex h-11 items-center rounded-full bg-[var(--primary-color)] px-5 text-sm font-bold text-white"
-            >
-              {t("login")}
-            </Link>
-          </section>
         ) : error ? (
           <p
             role="alert"

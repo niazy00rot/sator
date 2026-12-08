@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
+	"os"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -15,29 +18,77 @@ import (
 )
 
 const (
-	accessTokenTTL  = 24 * time.Hour
+	// Access tokens are short-lived on purpose: the frontends refresh them
+	// on 401, so a stolen access token is only useful for 15 minutes. The
+	// 7-day refresh token is the long-lived credential and is rotated.
+	accessTokenTTL  = 15 * time.Minute
 	refreshTokenTTL = 7 * 24 * time.Hour
+
+	// resetTokenTTL bounds how long a forgot-password token stays usable.
+	resetTokenTTL = time.Hour
 )
 
 var (
 	ErrEmailAlreadyExists  = errors.New("email already exists")
 	ErrInvalidCredentials  = errors.New("invalid email or password")
-	ErrAccountDisabled     = errors.New("account is disabled")
 	ErrInvalidRefreshToken = errors.New("refresh token is invalid or expired")
+	ErrInvalidResetToken   = errors.New("reset token is invalid or expired")
+	ErrInvalidPassword     = errors.New("password must be between 8 and 72 characters")
 	ErrInvalidName         = errors.New("name must contain between 3 and 150 characters")
 )
+
+// validatePassword enforces the password policy in one place. bcrypt
+// silently truncates passwords past 72 bytes, so longer passwords are
+// rejected instead of being silently shortened (two different long
+// passwords could otherwise hash to the same value).
+func validatePassword(password string) error {
+	if length := len([]byte(password)); length < 8 || length > 72 {
+		return ErrInvalidPassword
+	}
+	return nil
+}
+
+// dummyPasswordHash is compared against on the unknown-email login path so
+// the response time does not reveal whether an email exists. It is
+// generated once, lazily, and its value is irrelevant.
+var (
+	dummyPasswordHash     []byte
+	dummyPasswordHashOnce sync.Once
+)
+
+func dummyCompare(password string) {
+	dummyPasswordHashOnce.Do(func() {
+		hash, err := bcrypt.GenerateFromPassword([]byte("sator-dummy-password-for-timing"), bcrypt.DefaultCost)
+		if err == nil {
+			dummyPasswordHash = hash
+		}
+	})
+	if dummyPasswordHash != nil {
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(password))
+	}
+}
 
 type UserRepo interface {
 	Create(ctx context.Context, user *models.User) error
 	FindByEmail(ctx context.Context, email string) (*models.User, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*models.User, error)
 	UpdateName(ctx context.Context, id uuid.UUID, name string) error
+	UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error
 }
 
 type RefreshTokenRepo interface {
 	AddRefreshToken(ctx context.Context, rt *models.RefreshToken) error
 	FindByTokenHash(ctx context.Context, tokenHash string) (*models.RefreshToken, error)
 	RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
+	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
+	PurgeExpired(ctx context.Context, olderThan time.Duration) (int64, error)
+}
+
+type PasswordResetRepo interface {
+	Create(ctx context.Context, pr *models.PasswordReset) error
+	FindByTokenHash(ctx context.Context, tokenHash string) (*models.PasswordReset, error)
+	MarkUsed(ctx context.Context, id uuid.UUID) error
+	DeleteUnusedForUser(ctx context.Context, userID uuid.UUID) error
 }
 
 type RoleRepo interface {
@@ -46,16 +97,18 @@ type RoleRepo interface {
 }
 
 type AuthService struct {
-	userRepo         UserRepo
-	refreshTokenRepo RefreshTokenRepo
-	roleRepo         RoleRepo
+	userRepo          UserRepo
+	refreshTokenRepo  RefreshTokenRepo
+	passwordResetRepo PasswordResetRepo
+	roleRepo          RoleRepo
 }
 
-func NewAuthService(userRepo UserRepo, refreshTokenRepo RefreshTokenRepo, roleRepo RoleRepo) *AuthService {
+func NewAuthService(userRepo UserRepo, refreshTokenRepo RefreshTokenRepo, passwordResetRepo PasswordResetRepo, roleRepo RoleRepo) *AuthService {
 	return &AuthService{
-		userRepo:         userRepo,
-		refreshTokenRepo: refreshTokenRepo,
-		roleRepo:         roleRepo,
+		userRepo:          userRepo,
+		refreshTokenRepo:  refreshTokenRepo,
+		passwordResetRepo: passwordResetRepo,
+		roleRepo:          roleRepo,
 	}
 }
 
@@ -91,6 +144,10 @@ func (s *AuthService) Register(
 	input RegisterRequest,
 ) (*RegisterResponse, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
+
+	if err := validatePassword(input.Password); err != nil {
+		return nil, err
+	}
 
 	existingUser, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -132,6 +189,9 @@ func (s *AuthService) Login(
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// Run a dummy bcrypt compare so the timing does not reveal
+			// whether the email exists, then answer generically.
+			dummyCompare(input.Password)
 			return nil, ErrInvalidCredentials
 		}
 		return nil, err
@@ -144,8 +204,10 @@ func (s *AuthService) Login(
 		return nil, ErrInvalidCredentials
 	}
 
+	// A disabled account answers exactly like a wrong password: the generic
+	// 401 reveals neither the account's existence nor its status.
 	if !user.IsActive {
-		return nil, ErrAccountDisabled
+		return nil, ErrInvalidCredentials
 	}
 
 	role, err := s.roleRepo.FindByID(ctx, user.RoleID)
@@ -165,6 +227,12 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*Regist
 		return nil, err
 	}
 	if stored.RevokedAt != nil || !stored.ExpiresAt.After(time.Now().UTC()) {
+		// Reuse detection: a revoked or expired refresh token is being
+		// presented again, which means it may have been stolen. Kill the
+		// whole token family so the attacker's session dies with it.
+		if revokeErr := s.refreshTokenRepo.RevokeAllForUser(ctx, stored.UserID); revokeErr != nil {
+			log.Printf("auth service: failed to revoke refresh tokens for user %s after reuse: %v", stored.UserID, revokeErr)
+		}
 		return nil, ErrInvalidRefreshToken
 	}
 
@@ -176,7 +244,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*Regist
 		return nil, err
 	}
 	if !user.IsActive {
-		return nil, ErrAccountDisabled
+		return nil, ErrInvalidCredentials
 	}
 
 	role, err := s.roleRepo.FindByID(ctx, user.RoleID)
@@ -207,6 +275,113 @@ func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 		return nil
 	}
 	return s.refreshTokenRepo.RevokeRefreshToken(ctx, stored.ID)
+}
+
+// ChangePassword verifies the current password, sets a new one, and revokes
+// every refresh token of the user, so all other sessions are killed and the
+// user must log in again everywhere with the new password.
+func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, currentPassword, newPassword string) error {
+	if err := validatePassword(newPassword); err != nil {
+		return err
+	}
+
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	if err := bcrypt.CompareHashAndPassword(
+		[]byte(user.PasswordHash),
+		[]byte(currentPassword),
+	); err != nil {
+		return ErrInvalidCredentials
+	}
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if err := s.userRepo.UpdatePassword(ctx, userID, string(hashedPassword)); err != nil {
+		return err
+	}
+	return s.refreshTokenRepo.RevokeAllForUser(ctx, userID)
+}
+
+// ForgotPassword starts a password reset. It never reveals whether the email
+// belongs to an account: unknown emails take the exact same path (and the
+// same response) as known ones. There is no email service in this stack, so
+// nothing is sent anywhere; in dev, DEV_RESET_TOKEN_LOG=1 logs the raw token
+// server-side so the flow can be tested end to end.
+func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+
+	user, err := s.userRepo.FindByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+
+	token, err := utils.GenerateResetToken()
+	if err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+	if err := s.passwordResetRepo.DeleteUnusedForUser(ctx, user.ID); err != nil {
+		return err
+	}
+	if err := s.passwordResetRepo.Create(ctx, &models.PasswordReset{
+		TokenHash: utils.HashResetToken(token),
+		UserID:    user.ID,
+		ExpiresAt: now.Add(resetTokenTTL),
+		CreatedAt: now,
+	}); err != nil {
+		return err
+	}
+
+	if os.Getenv("DEV_RESET_TOKEN_LOG") == "1" {
+		log.Printf("DEV ONLY: password reset token for %s: %s (valid 1h)", email, token)
+	}
+	return nil
+}
+
+// ResetPassword consumes a single-use reset token and sets a new password.
+// It also revokes every refresh token of the user, killing all sessions.
+func (s *AuthService) ResetPassword(ctx context.Context, token, newPassword string) error {
+	if err := validatePassword(newPassword); err != nil {
+		return err
+	}
+
+	stored, err := s.passwordResetRepo.FindByTokenHash(ctx, utils.HashResetToken(token))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrInvalidResetToken
+		}
+		return err
+	}
+	if stored.UsedAt != nil || !stored.ExpiresAt.After(time.Now().UTC()) {
+		return ErrInvalidResetToken
+	}
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if err := s.userRepo.UpdatePassword(ctx, stored.UserID, string(hashedPassword)); err != nil {
+		return err
+	}
+	if err := s.passwordResetRepo.MarkUsed(ctx, stored.ID); err != nil {
+		return err
+	}
+	return s.refreshTokenRepo.RevokeAllForUser(ctx, stored.UserID)
+}
+
+// PurgeExpiredRefreshTokens deletes refresh tokens that can never be used
+// again. It is run once at startup and then hourly (see cmd/api/main.go).
+func (s *AuthService) PurgeExpiredRefreshTokens(ctx context.Context) (int64, error) {
+	return s.refreshTokenRepo.PurgeExpired(ctx, 30*24*time.Hour)
 }
 
 func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID) (*UserProfileResponse, error) {

@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"sator.local/backend/internal/config/database"
 	"sator.local/backend/internal/controller"
@@ -16,6 +21,19 @@ import (
 )
 
 func main() {
+	// Fail fast when JWT_SECRET is missing: without it every auth request
+	// 500s. A short secret only gets a loud warning and the server still
+	// starts: the secret's length on Render is unknown, and refusing to boot
+	// there would take the production API down. Rotate it to 32+ random
+	// characters when possible.
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		log.Fatal("JWT_SECRET environment variable is required")
+	}
+	if len(jwtSecret) < 32 {
+		log.Printf("WARNING: JWT_SECRET is shorter than 32 characters; HS256 tokens are easier to brute-force offline. Set a 32+ character random secret.")
+	}
+
 	db, err := database.ConnectDatabase()
 	if err != nil {
 		log.Fatal("Failed to connect to the database: ", err)
@@ -23,6 +41,7 @@ func main() {
 
 	userRepo := repository.NewUserRepo(db)
 	refreshTokenRepo := repository.NewRefreshTokenRepo(db)
+	passwordResetRepo := repository.NewPasswordResetRepo(db)
 	roleRepo := repository.NewRoleRepo(db)
 	authzRepo := repository.NewAuthorizationRepository(db)
 	restaurantRepo := repository.NewRestaurantRepository(db)
@@ -30,8 +49,40 @@ func main() {
 	cartRepo := repository.NewCartRepository(db)
 	orderRepo := repository.NewOrderRepository(db)
 
-	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, roleRepo)
+	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, passwordResetRepo, roleRepo)
 	authzSvc := service.NewAuthorizationService(authzRepo)
+
+	// Used by the auth middleware: every authenticated request re-checks
+	// that the token's user still exists and is active.
+	userLoader := func(ctx context.Context, id uuid.UUID) (bool, bool, error) {
+		user, err := userRepo.FindByID(ctx, id)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return false, false, nil
+			}
+			return false, false, err
+		}
+		return user.IsActive, true, nil
+	}
+
+	// Purge refresh tokens that can never be used again: once at startup,
+	// then every hour in the background.
+	purgeRefreshTokens := func() {
+		deleted, err := authSvc.PurgeExpiredRefreshTokens(context.Background())
+		if err != nil {
+			log.Printf("WARNING: failed to purge expired refresh tokens: %v", err)
+			return
+		}
+		if deleted > 0 {
+			log.Printf("Purged %d expired refresh tokens", deleted)
+		}
+	}
+	purgeRefreshTokens()
+	go func() {
+		for range time.Tick(time.Hour) {
+			purgeRefreshTokens()
+		}
+	}()
 
 	// Image upload is optional: without the Cloudinary env vars
 	// the server still starts, and image endpoints answer 503.
@@ -67,13 +118,13 @@ func main() {
 	router.GET("/health", healthHandler)
 
 	api := router.Group("/api")
-	route.RegisterAuthRouter(api, authCtrl, authzSvc)
-	route.RegisterRestaurantRoutes(api, restaurantCtrl, authzSvc)
-	route.RegisterMenuRoutes(api, menuCtrl)
-	route.RegisterCartRoutes(api, cartCtrl, authzSvc)
-	route.RegisterOrderRoutes(api, orderCtrl, authzSvc)
-	route.RegisterDeliveryRoutes(api, deliveryCtrl, authzSvc)
-	route.RegisterDriverRoutes(api, driverCtrl, authzSvc)
+	route.RegisterAuthRouter(api, authCtrl, authzSvc, userLoader)
+	route.RegisterRestaurantRoutes(api, restaurantCtrl, authzSvc, userLoader)
+	route.RegisterMenuRoutes(api, menuCtrl, authzSvc, userLoader)
+	route.RegisterCartRoutes(api, cartCtrl, authzSvc, userLoader)
+	route.RegisterOrderRoutes(api, orderCtrl, authzSvc, userLoader)
+	route.RegisterDeliveryRoutes(api, deliveryCtrl, authzSvc, userLoader)
+	route.RegisterDriverRoutes(api, driverCtrl, authzSvc, userLoader)
 
 	port := os.Getenv("PORT")
 	if port == "" {

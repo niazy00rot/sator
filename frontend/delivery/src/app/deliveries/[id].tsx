@@ -26,49 +26,53 @@ import {
 import {
   getDeliveryDetails,
   getErrorMessage,
+  getErrorStatus,
+  requireDeliveryDriver,
   updateDeliveryStatus,
   type DeliveryDetails,
   type DeliveryStatus,
 } from '@/lib/api';
 import { reportCurrentLocation } from '@/lib/location';
+import { useLanguage } from '@/lib/preferences';
+import type { TranslationKey } from '@/lib/i18n';
 
 type NextAction = {
   status: DeliveryStatus;
-  label: string;
-  confirmTitle: string;
-  confirmMessage: string;
+  labelKey: TranslationKey;
+  confirmTitleKey: TranslationKey;
+  confirmMessageKey: TranslationKey;
   reportLocation: boolean;
 };
 
 const NEXT_ACTION: Partial<Record<DeliveryStatus, NextAction>> = {
   assigned: {
     status: 'picked_up',
-    label: 'استلمت الطلب',
-    confirmTitle: 'تأكيد الاستلام',
-    confirmMessage: 'هل استلمت الطلب من المطعم؟ لا يمكن التراجع عن هذا الإجراء.',
+    labelKey: 'detail.actionPickedUp',
+    confirmTitleKey: 'detail.actionPickedUpTitle',
+    confirmMessageKey: 'detail.actionPickedUpMessage',
     reportLocation: true,
   },
   picked_up: {
     status: 'on_the_way',
-    label: 'في الطريق',
-    confirmTitle: 'تأكيد التحرك',
-    confirmMessage: 'هل تحركت بالطلب نحو العميل؟ لا يمكن التراجع عن هذا الإجراء.',
+    labelKey: 'detail.actionOnTheWay',
+    confirmTitleKey: 'detail.actionOnTheWayTitle',
+    confirmMessageKey: 'detail.actionOnTheWayMessage',
     reportLocation: false,
   },
   on_the_way: {
     status: 'delivered',
-    label: 'تم التوصيل',
-    confirmTitle: 'تأكيد التوصيل',
-    confirmMessage: 'هل وصل الطلب إلى العميل؟ لا يمكن التراجع عن هذا الإجراء.',
+    labelKey: 'detail.actionDelivered',
+    confirmTitleKey: 'detail.actionDeliveredTitle',
+    confirmMessageKey: 'detail.actionDeliveredMessage',
     reportLocation: true,
   },
 };
 
-const TIMELINE: { key: DeliveryStatus; label: string }[] = [
-  { key: 'assigned', label: 'تم التعيين' },
-  { key: 'picked_up', label: 'تم الاستلام' },
-  { key: 'on_the_way', label: 'في الطريق' },
-  { key: 'delivered', label: 'تم التوصيل' },
+const TIMELINE: { key: DeliveryStatus; labelKey: TranslationKey }[] = [
+  { key: 'assigned', labelKey: 'status.assigned' },
+  { key: 'picked_up', labelKey: 'status.pickedUp' },
+  { key: 'on_the_way', labelKey: 'status.onTheWay' },
+  { key: 'delivered', labelKey: 'status.delivered' },
 ];
 
 const STATUS_ORDER: DeliveryStatus[] = [
@@ -81,6 +85,7 @@ const STATUS_ORDER: DeliveryStatus[] = [
 export default function DeliveryDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
+  const { t, language, dir } = useLanguage();
   const [details, setDetails] = useState<DeliveryDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -90,13 +95,19 @@ export default function DeliveryDetailScreen() {
     setError('');
     setLoading(true);
     try {
+      const driver = await requireDeliveryDriver();
+      if (!driver) return;
       setDetails(await getDeliveryDetails(id));
     } catch (caughtError) {
-      setError(getErrorMessage(caughtError, 'تعذر تحميل تفاصيل التوصيل.'));
+      if (getErrorStatus(caughtError) === 401) {
+        router.replace('/login');
+        return;
+      }
+      setError(getErrorMessage(caughtError, t('detail.errorLoad')));
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -105,10 +116,10 @@ export default function DeliveryDetailScreen() {
   );
 
   const runAction = (action: NextAction) => {
-    Alert.alert(action.confirmTitle, action.confirmMessage, [
-      { text: 'إلغاء', style: 'cancel' },
+    Alert.alert(t(action.confirmTitleKey), t(action.confirmMessageKey), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'تأكيد',
+        text: t('common.confirm'),
         onPress: () => {
           void (async () => {
             setError('');
@@ -123,8 +134,12 @@ export default function DeliveryDetailScreen() {
                 prev ? { ...prev, delivery: updated } : prev,
               );
             } catch (caughtError) {
+              if (getErrorStatus(caughtError) === 401) {
+                router.replace('/login');
+                return;
+              }
               setError(
-                getErrorMessage(caughtError, 'تعذر تحديث الحالة. حاول مرة أخرى.'),
+                getErrorMessage(caughtError, t('detail.errorUpdate')),
               );
             } finally {
               setActionLoading(false);
@@ -138,7 +153,7 @@ export default function DeliveryDetailScreen() {
   if (loading) {
     return (
       <Screen>
-        <LoadingView label="جاري تحميل التفاصيل…" />
+        <LoadingView label={t('common.loadingDetails')} />
       </Screen>
     );
   }
@@ -148,7 +163,7 @@ export default function DeliveryDetailScreen() {
       <Screen>
         <View style={styles.center}>
           {error ? <ErrorMessage message={error} /> : null}
-          <SecondaryButton label="رجوع" onPress={() => router.back()} />
+          <SecondaryButton label={t('common.back')} onPress={() => router.back()} />
         </View>
       </Screen>
     );
@@ -157,28 +172,32 @@ export default function DeliveryDetailScreen() {
   const { delivery, order, restaurant } = details;
   const action = NEXT_ACTION[delivery.status];
   const currentIndex = STATUS_ORDER.indexOf(delivery.status);
+  const sep = t('common.listSeparator');
   const address = [order.delivery_street, order.delivery_area, order.delivery_city]
     .filter(Boolean)
-    .join('، ');
+    .join(sep);
   const restaurantAddress = [restaurant.street, restaurant.area, restaurant.city]
     .filter(Boolean)
-    .join('، ');
+    .join(sep);
   const timelineTime: Partial<Record<DeliveryStatus, string | null>> = {
     assigned: delivery.assigned_at,
     picked_up: delivery.picked_up_at,
     delivered: delivery.delivered_at,
   };
+  const backChevron = dir === 'rtl' ? '›' : '‹';
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content}>
         <TouchableOpacity onPress={() => router.back()}>
-          <Text style={[styles.back, { color: Brand.primary }]}>‹ رجوع</Text>
+          <Text style={[styles.back, { color: Brand.primary }]}>
+            {backChevron} {t('common.back')}
+          </Text>
         </TouchableOpacity>
 
         <View style={styles.head}>
           <Text style={[styles.title, { color: theme.text }]}>
-            طلب #{order.id.slice(0, 8)}
+            {t('common.orderNumber', { id: order.id.slice(0, 8) })}
           </Text>
           <StatusBadge status={delivery.status} />
         </View>
@@ -186,7 +205,9 @@ export default function DeliveryDetailScreen() {
         {error ? <ErrorMessage message={error} /> : null}
 
         <Card>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>حالة التوصيل</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            {t('detail.statusTitle')}
+          </Text>
           {TIMELINE.map((step, index) => {
             const done =
               delivery.status === 'delivered'
@@ -207,11 +228,11 @@ export default function DeliveryDetailScreen() {
                       styles.timelineLabel,
                       { color: done ? theme.text : theme.textSecondary },
                     ]}>
-                    {step.label}
+                    {t(step.labelKey)}
                   </Text>
                   {time ? (
                     <Text style={[styles.timelineTime, { color: theme.textSecondary }]}>
-                      {formatDateTime(time)}
+                      {formatDateTime(time, language)}
                     </Text>
                   ) : null}
                 </View>
@@ -220,13 +241,15 @@ export default function DeliveryDetailScreen() {
           })}
           {delivery.status === 'cancelled' ? (
             <Text style={[styles.cancelledNote, { color: Brand.danger }]}>
-              تم إلغاء هذا الطلب.
+              {t('detail.cancelledNote')}
             </Text>
           ) : null}
         </Card>
 
         <Card>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>المطعم</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            {t('detail.restaurant')}
+          </Text>
           <Text style={[styles.line, { color: theme.text }]}>{restaurant.name}</Text>
           <Text style={[styles.line, { color: theme.textSecondary }]}>
             {restaurantAddress}
@@ -240,28 +263,32 @@ export default function DeliveryDetailScreen() {
         </Card>
 
         <Card>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>عنوان التوصيل</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            {t('detail.deliveryAddress')}
+          </Text>
           <Text style={[styles.line, { color: theme.text }]}>{address}</Text>
           {order.delivery_building_number ? (
             <Text style={[styles.line, { color: theme.textSecondary }]}>
-              عمارة {order.delivery_building_number}
+              {t('detail.building', { number: order.delivery_building_number })}
             </Text>
           ) : null}
           <TouchableOpacity
             onPress={() => void Linking.openURL(`tel:${order.delivery_phone}`)}>
             <Text style={[styles.phone, { color: Brand.primary }]}>
-              هاتف العميل: {order.delivery_phone}
+              {t('detail.customerPhone', { phone: order.delivery_phone })}
             </Text>
           </TouchableOpacity>
           {order.note ? (
             <Text style={[styles.line, { color: theme.textSecondary }]}>
-              ملاحظة: {order.note}
+              {t('detail.note', { note: order.note })}
             </Text>
           ) : null}
         </Card>
 
         <Card>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>الطلب</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            {t('detail.orderTitle')}
+          </Text>
           {order.items.map((item) => (
             <View key={item.id} style={styles.itemRow}>
               <Text style={[styles.itemQty, { color: theme.text }]}>
@@ -271,46 +298,52 @@ export default function DeliveryDetailScreen() {
                 {item.product_name}
               </Text>
               <Text style={[styles.itemPrice, { color: theme.text }]}>
-                {formatPrice(item.line_total)}
+                {formatPrice(item.line_total, language)}
               </Text>
             </View>
           ))}
           <View style={styles.divider} />
           <View style={styles.totalRow}>
-            <Text style={[styles.line, { color: theme.textSecondary }]}>المجموع الفرعي</Text>
+            <Text style={[styles.line, { color: theme.textSecondary }]}>
+              {t('detail.subtotal')}
+            </Text>
             <Text style={[styles.line, { color: theme.text }]}>
-              {formatPrice(order.subtotal)}
+              {formatPrice(order.subtotal, language)}
             </Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={[styles.line, { color: theme.textSecondary }]}>رسوم التوصيل</Text>
+            <Text style={[styles.line, { color: theme.textSecondary }]}>
+              {t('detail.deliveryFee')}
+            </Text>
             <Text style={[styles.line, { color: theme.text }]}>
-              {formatPrice(order.delivery_fee)}
+              {formatPrice(order.delivery_fee, language)}
             </Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: theme.text }]}>الإجمالي</Text>
             <Text style={[styles.totalLabel, { color: theme.text }]}>
-              {formatPrice(order.total)}
+              {t('detail.total')}
+            </Text>
+            <Text style={[styles.totalLabel, { color: theme.text }]}>
+              {formatPrice(order.total, language)}
             </Text>
           </View>
           <Text style={[styles.cod, { color: Brand.primary }]}>
             {order.payment_method === 'cash_on_delivery'
-              ? 'الدفع عند الاستلام (كاش)'
-              : `طريقة الدفع: ${order.payment_method ?? '—'}`}
+              ? t('detail.cod')
+              : t('detail.paymentMethod', { method: order.payment_method ?? '—' })}
           </Text>
         </Card>
 
         {action ? (
           <PrimaryButton
-            label={actionLoading ? 'جاري التحديث…' : action.label}
+            label={actionLoading ? t('detail.updating') : t(action.labelKey)}
             onPress={() => runAction(action)}
             disabled={actionLoading}
           />
         ) : delivery.status === 'delivered' ? (
           <View style={styles.doneBox}>
             <Text style={[styles.doneText, { color: Brand.success }]}>
-              تم توصيل هذا الطلب بنجاح.
+              {t('detail.deliveredDone')}
             </Text>
           </View>
         ) : null}
@@ -322,31 +355,31 @@ export default function DeliveryDetailScreen() {
 const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, justifyContent: 'center', padding: 24 },
-  back: { fontSize: 16, fontWeight: '800', marginBottom: 8, textAlign: 'right' },
+  back: { fontSize: 16, fontWeight: '800', marginBottom: 8, textAlign: 'start' },
   head: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
   },
-  title: { fontSize: 24, fontWeight: '900', textAlign: 'right' },
-  sectionTitle: { fontSize: 17, fontWeight: '800', marginBottom: 10, textAlign: 'right' },
-  line: { fontSize: 15, textAlign: 'right', lineHeight: 22 },
-  phone: { fontSize: 16, fontWeight: '800', marginTop: 8, textAlign: 'right' },
+  title: { fontSize: 24, fontWeight: '900', textAlign: 'start' },
+  sectionTitle: { fontSize: 17, fontWeight: '800', marginBottom: 10, textAlign: 'start' },
+  line: { fontSize: 15, textAlign: 'start', lineHeight: 22 },
+  phone: { fontSize: 16, fontWeight: '800', marginTop: 8, textAlign: 'start' },
   timelineRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   timelineDot: { width: 14, height: 14, borderRadius: 7 },
   timelineText: { flex: 1 },
-  timelineLabel: { fontSize: 15, fontWeight: '700', textAlign: 'right' },
-  timelineTime: { fontSize: 12, textAlign: 'right' },
-  cancelledNote: { fontSize: 15, fontWeight: '700', marginTop: 8, textAlign: 'right' },
+  timelineLabel: { fontSize: 15, fontWeight: '700', textAlign: 'start' },
+  timelineTime: { fontSize: 12, textAlign: 'start' },
+  cancelledNote: { fontSize: 15, fontWeight: '700', marginTop: 8, textAlign: 'start' },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
   itemQty: { fontSize: 15, fontWeight: '800' },
-  itemName: { flex: 1, fontSize: 15, textAlign: 'right' },
+  itemName: { flex: 1, fontSize: 15, textAlign: 'start' },
   itemPrice: { fontSize: 15, fontWeight: '700' },
   divider: { height: 1, backgroundColor: '#D8CFC2', marginVertical: 10 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 },
   totalLabel: { fontSize: 17, fontWeight: '800' },
-  cod: { fontSize: 15, fontWeight: '800', marginTop: 10, textAlign: 'right' },
+  cod: { fontSize: 15, fontWeight: '800', marginTop: 10, textAlign: 'start' },
   doneBox: { alignItems: 'center', paddingVertical: 12 },
   doneText: { fontSize: 16, fontWeight: '800' },
 });

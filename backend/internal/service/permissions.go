@@ -5,6 +5,15 @@ const (
 	PermRestaurantCreate    = "restaurant.create"
 	PermRestaurantManageAny = "admin.restaurant.update"
 
+	PermMenuCategoryCreate = "menu_category.create"
+	PermMenuCategoryUpdate = "menu_category.update"
+	PermMenuCategoryDelete = "menu_category.delete"
+
+	PermProductCreate             = "product.create"
+	PermProductUpdate             = "product.update"
+	PermProductDelete             = "product.delete"
+	PermProductUpdateAvailability = "product.update_availability"
+
 	PermCartReadOwn   = "cart.read_own"
 	PermCartUpdateOwn = "cart.update_own"
 

@@ -14,7 +14,8 @@ import (
 const (
 	accessCookieName   = "access_token"
 	refreshCookieName  = "refresh_token"
-	accessCookieMaxAge = 24 * 60 * 60
+	// Kept in sync with the access-token TTL in service/auth.go (15 min).
+	accessCookieMaxAge = 15 * 60
 	refreshCookieMaxAge = 7 * 24 * 60 * 60
 )
 
@@ -43,7 +44,7 @@ func clearAuthCookies(ctx *gin.Context) {
 type RegisterRequest struct {
 	Name     string `json:"name" binding:"required"`
 	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=8"`
+	Password string `json:"password" binding:"required,min=8,max=72"`
 	Phone    string `json:"phone"`
 }
 
@@ -65,12 +66,18 @@ func (c *AuthController) Register(ctx *gin.Context) {
 		Phone:    req.Phone,
 	})
 	if err != nil {
+		// Generic on purpose: the response must not reveal whether the
+		// email (or phone) is already registered.
 		if errors.Is(err, service.ErrEmailAlreadyExists) {
-			ctx.JSON(http.StatusConflict, gin.H{"error": "Email already exists"})
+			ctx.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})
+			return
+		}
+		if errors.Is(err, service.ErrInvalidPassword) {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "Password must be between 8 and 72 characters"})
 			return
 		}
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			ctx.JSON(http.StatusConflict, gin.H{"error": "Email or phone already exists"})
+			ctx.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})
 			return
 		}
 		log.Printf("auth controller: register failed: %v", err)
@@ -115,8 +122,6 @@ func (c *AuthController) Login(ctx *gin.Context) {
 		switch {
 		case errors.Is(err, service.ErrInvalidCredentials):
 			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid email or password"})
-		case errors.Is(err, service.ErrAccountDisabled):
-			ctx.JSON(http.StatusForbidden, gin.H{"error": "Your account is disabled"})
 		default:
 			log.Printf("auth controller: login failed: %v", err)
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to log in"})
@@ -151,9 +156,9 @@ func (c *AuthController) Refresh(ctx *gin.Context) {
 		case errors.Is(err, service.ErrInvalidRefreshToken):
 			clearAuthCookies(ctx)
 			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
-		case errors.Is(err, service.ErrAccountDisabled):
+		case errors.Is(err, service.ErrInvalidCredentials):
 			clearAuthCookies(ctx)
-			ctx.JSON(http.StatusForbidden, gin.H{"error": "Your account is disabled"})
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
 		default:
 			log.Printf("auth controller: refresh failed: %v", err)
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to refresh session"})
@@ -179,6 +184,86 @@ func (c *AuthController) Logout(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
+}
+
+func (c *AuthController) ChangePassword(ctx *gin.Context) {
+	id, ok := authenticatedUserID(ctx)
+	if !ok {
+		return
+	}
+
+	var req struct {
+		CurrentPassword string `json:"current_password" binding:"required"`
+		NewPassword     string `json:"new_password" binding:"required,min=8,max=72"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid password data"})
+		return
+	}
+
+	err := c.authService.ChangePassword(ctx.Request.Context(), id, req.CurrentPassword, req.NewPassword)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidCredentials):
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid email or password"})
+		case errors.Is(err, service.ErrInvalidPassword):
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "Password must be between 8 and 72 characters"})
+		default:
+			log.Printf("auth controller: change password failed: %v", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to change password"})
+		}
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "Password changed successfully"})
+}
+
+func (c *AuthController) ForgotPassword(ctx *gin.Context) {
+	var req struct {
+		Email string `json:"email" binding:"required,email"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid email"})
+		return
+	}
+
+	// Always the same generic response: it must not reveal whether the
+	// email belongs to an account. No email is sent (there is no email
+	// service in this stack); see service.ForgotPassword.
+	if err := c.authService.ForgotPassword(ctx.Request.Context(), req.Email); err != nil {
+		log.Printf("auth controller: forgot password failed: %v", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process request"})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "If an account exists for this email, a password reset was requested."})
+}
+
+func (c *AuthController) ResetPassword(ctx *gin.Context) {
+	var req struct {
+		Token       string `json:"token" binding:"required"`
+		NewPassword string `json:"new_password" binding:"required,min=8,max=72"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid reset data"})
+		return
+	}
+
+	err := c.authService.ResetPassword(ctx.Request.Context(), req.Token, req.NewPassword)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidResetToken):
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid or expired reset token"})
+		case errors.Is(err, service.ErrInvalidPassword):
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "Password must be between 8 and 72 characters"})
+		default:
+			log.Printf("auth controller: reset password failed: %v", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to reset password"})
+		}
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "Password reset successfully"})
 }
 
 func (c *AuthController) GetMe(ctx *gin.Context) {

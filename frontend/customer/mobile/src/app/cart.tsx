@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Card,
   EmptyState,
-  InlineAction,
   InlineMessage,
   LoadingState,
   PageScroll,
@@ -46,7 +45,9 @@ export default function CartScreen() {
       setCart(await apiRequest<Cart>('/api/cart'));
     } catch (caughtError) {
       if (getErrorStatus(caughtError) === 401) {
-        setError('Please log in to continue.');
+        // Session expired: the central refresh already failed, so the root
+        // guard is redirecting to /login as well — go there directly.
+        router.replace('/login');
       } else if (getErrorStatus(caughtError) === 404) {
         setCart(null);
       } else {
@@ -73,7 +74,7 @@ export default function CartScreen() {
       }));
     } catch (caughtError) {
       if (getErrorStatus(caughtError) === 401) {
-        setError('Please log in to continue.');
+        router.replace('/login');
       } else {
         setError(getErrorMessage(caughtError, 'The quantity could not be updated.'));
       }
@@ -94,7 +95,7 @@ export default function CartScreen() {
       });
     } catch (caughtError) {
       if (getErrorStatus(caughtError) === 401) {
-        setError('Please log in to continue.');
+        router.replace('/login');
       } else {
         setError(getErrorMessage(caughtError, 'This item could not be removed.'));
       }
@@ -111,18 +112,7 @@ export default function CartScreen() {
         <SectionTitle title="Your cart" />
         {loading ? <LoadingState label="Loading your cart…" /> : null}
         {error ? (
-          <View style={styles.errorContent}>
-            <InlineMessage>{error}</InlineMessage>
-            {error === 'Please log in to continue.' ? (
-              <>
-                <PrimaryButton label="Log in" onPress={() => router.push('/login')} />
-                <View style={styles.authPrompt}>
-                  <Text style={[styles.authPromptText, { color: theme.textSecondary }]}>Don’t have an account?</Text>
-                  <InlineAction href="/signup">Sign up</InlineAction>
-                </View>
-              </>
-            ) : null}
-          </View>
+          <InlineMessage>{error}</InlineMessage>
         ) : null}
         {!loading && !error && !cart?.items.length ? (
           <EmptyState
@@ -184,9 +174,6 @@ function QuantityButton({ label, disabled, onPress }: { label: string; disabled:
 }
 
 const styles = StyleSheet.create({
-  errorContent: { gap: 12 },
-  authPrompt: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  authPromptText: { fontSize: 13 },
   restaurantName: { fontSize: 17, fontWeight: '900' },
   itemCard: { gap: 15 },
   itemTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },

@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { InlineAction, InlineMessage, PageScroll, PrimaryButton, ScreenFrame, TextField } from '@/components/customer-shell';
 import { Brand } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { apiRequest, getErrorMessage } from '@/lib/api';
+import { getErrorMessage, getErrorStatus, getMe, register } from '@/lib/api';
 
 export default function SignupScreen() {
   const [name, setName] = useState('');
@@ -34,12 +34,30 @@ export default function SignupScreen() {
 
     setLoading(true);
     try {
-      await apiRequest('/api/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({ name: trimmedName, email: trimmedEmail, phone: phone.trim(), password }),
-      });
+      await register(trimmedName, trimmedEmail, phone.trim(), password);
+      // Verify the session cookie actually landed before entering the app:
+      // if it was dropped (plain-http origin), send the user to log in with
+      // an explanation instead of a home screen that thinks they are out.
+      try {
+        const me = await getMe();
+        if (me.role !== 'customer') {
+          setPassword('');
+          router.replace(`/login?notice=${encodeURIComponent('Your account was created. Please log in.')}&noticeKind=info`);
+          return;
+        }
+      } catch (meError) {
+        setPassword('');
+        if (getErrorStatus(meError) === 401) {
+          router.replace(`/login?notice=${encodeURIComponent('Your account was created, but the session could not be saved on this device. Please log in.')}&noticeKind=info`);
+        } else {
+          router.replace(`/login?notice=${encodeURIComponent('Your account was created. Please log in.')}&noticeKind=info`);
+        }
+        return;
+      }
+      setPassword('');
       router.replace('/');
     } catch (caughtError) {
+      setPassword('');
       setError(getErrorMessage(caughtError, 'Unable to create your account. Please try again.'));
     } finally {
       setLoading(false);
@@ -53,9 +71,9 @@ export default function SignupScreen() {
         <Text style={[styles.title, { color: theme.text, textAlign: 'left' }]}>Create an account</Text>
         <Text style={[styles.description, { color: theme.textSecondary, textAlign: 'left' }]}>Join Sator and discover great restaurants near you.</Text>
         <TextField label="Full name" value={name} onChangeText={setName} placeholder="Enter your name" autoCapitalize="words" />
-        <TextField label="Email address" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" />
-        <TextField label="Phone number" value={phone} onChangeText={setPhone} placeholder="+20xxxxxxxxxx" keyboardType="phone-pad" />
-        <TextField label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry />
+        <TextField label="Email address" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" textContentType="emailAddress" autoComplete="email" />
+        <TextField label="Phone number" value={phone} onChangeText={setPhone} placeholder="+20xxxxxxxxxx" keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" />
+        <TextField label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry textContentType="newPassword" autoComplete="password-new" />
         <View style={styles.termsRow}>
           <Pressable
             accessibilityRole="checkbox"

@@ -7,5 +7,7 @@
   "login": "Login",
   "profile": "Profile",
   "openMenu": "Open menu",
-  "closeMenu": "Close menu"
+  "closeMenu": "Close menu",
+  "wrongAccountType": "This account cannot use the customer app.",
+  "switchAccount": "Switch account"
 }

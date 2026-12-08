@@ -4,6 +4,7 @@
   "loading": "Loading your orders...",
   "loadError": "Your orders could not be loaded. Please try again.",
   "loginRequired": "Please log in to view your orders.",
+  "wrongAccountType": "This account cannot use the customer app. Please log in with a customer account.",
   "login": "Log in",
   "empty": "You have not placed any orders yet.",
   "browseRestaurants": "Browse restaurants",
