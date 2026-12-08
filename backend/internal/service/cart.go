@@ -177,6 +177,16 @@ func newOrder(actor Actor, restaurantID uuid.UUID, subtotal float64, city, area,
 }
 
 func (s *CartService) Checkout(ctx context.Context, actor Actor, req dto.CheckoutRequest) (*models.Order, error) {
+	address := strings.TrimSpace(req.DeliveryAddress)
+	area := strings.TrimSpace(req.DeliveryArea)
+	street := strings.TrimSpace(req.DeliveryStreet)
+	if address != "" {
+		area = ""
+		street = address
+	} else if area == "" || street == "" {
+		return nil, fmt.Errorf("%w: delivery address is required", ErrInvalidInput)
+	}
+
 	cart, err := s.carts.FindCartByCustomer(ctx, actor.UserID)
 	if err != nil {
 		return nil, mapRepoErr(err)
@@ -198,8 +208,8 @@ func (s *CartService) Checkout(ctx context.Context, actor Actor, req dto.Checkou
 		return nil, err
 	}
 	order := newOrder(actor, cart.RestaurantID, subtotal,
-		req.DeliveryCity, req.DeliveryArea, req.DeliveryStreet,
-		req.DeliveryBuildingNumber, req.DeliveryLatitude, req.DeliveryLongitude,
+		req.DeliveryCity, area, street,
+		req.DeliveryBuildingNumber, nil, nil,
 		req.DeliveryPhone, req.Note)
 	if err := s.orders.Checkout(ctx, cart.ID, order, items); err != nil {
 		return nil, mapRepoErr(err)

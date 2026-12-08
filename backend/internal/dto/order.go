@@ -32,8 +32,13 @@ type deliveryAddress struct {
 }
 
 type CheckoutRequest struct {
-	deliveryAddress
-	Note *string `json:"note"`
+	DeliveryCity           string   `json:"delivery_city" binding:"required,max=100"`
+	DeliveryAddress        string   `json:"delivery_address" binding:"omitempty,max=255"`
+	DeliveryArea           string   `json:"delivery_area" binding:"omitempty,max=100"`
+	DeliveryStreet         string   `json:"delivery_street" binding:"omitempty,max=255"`
+	DeliveryBuildingNumber *string  `json:"delivery_building_number" binding:"omitempty,max=30"`
+	DeliveryPhone          string   `json:"delivery_phone" binding:"required,max=20"`
+	Note                   *string  `json:"note"`
 }
 
 type CreateOrderItemRequest struct {
@@ -146,6 +151,7 @@ type OrderResponse struct {
 	RestaurantID           uuid.UUID           `json:"restaurant_id"`
 	DeliveryManID          *uuid.UUID          `json:"delivery_man_id"`
 	Status                 string              `json:"status"`
+	DeliveryStatus         string              `json:"delivery_status"`
 	PaymentMethod          *string             `json:"payment_method"`
 	PaymentStatus          string              `json:"payment_status"`
 	Subtotal               float64             `json:"subtotal"`
@@ -175,9 +181,13 @@ func NewOrderItemResponse(item *models.OrderItem) OrderItemResponse {
 }
 
 func NewOrderResponse(o *models.Order) OrderResponse {
+	deliveryStatus := ""
+	if o.Delivery != nil {
+		deliveryStatus = o.Delivery.Status
+	}
 	res := OrderResponse{
 		ID: o.ID, CustomerID: o.CustomerID, RestaurantID: o.RestaurantID,
-		DeliveryManID: o.DeliveryManID, Status: o.Status,
+		DeliveryManID: o.DeliveryManID, Status: o.Status, DeliveryStatus: deliveryStatus,
 		PaymentMethod: o.PaymentMethod, PaymentStatus: o.PaymentStatus,
 		Subtotal: o.Subtotal, DeliveryFee: o.DeliveryFee, Total: o.Total,
 		DeliveryCity: o.DeliveryCity, DeliveryArea: o.DeliveryArea,

@@ -257,6 +257,15 @@ export default function CartRoute() {
                   {priceFormatter.format(cart.subtotal)}
                 </span>
               </div>
+              <p className="mt-4 text-xs text-[var(--foreground)]/60">
+                {t("checkoutPrompt")}
+              </p>
+              <Link
+                href="/checkout"
+                className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-full bg-[var(--primary-color)] px-5 text-sm font-bold text-white transition hover:bg-[var(--primary-hover)]"
+              >
+                {t("orderNow")}
+              </Link>
             </aside>
           </div>
         )}

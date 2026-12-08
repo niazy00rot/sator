@@ -146,7 +146,11 @@ export default function OrdersPage() {
                     </p>
                     <p className="mt-0.5 text-xs text-[var(--foreground)]/50">
                       {formatDateTime(order.created_at, locale)} · {order.items.length}{" "}
-                      {t("items")} · {order.delivery_city}, {order.delivery_area}
+                      {t("items")} · {order.delivery_city}
+                      {order.delivery_area &&
+                      !order.delivery_street.startsWith(order.delivery_area)
+                        ? `, ${order.delivery_area}`
+                        : ""}
                     </p>
                   </div>
                   <p className="text-sm font-black text-[var(--foreground)]">

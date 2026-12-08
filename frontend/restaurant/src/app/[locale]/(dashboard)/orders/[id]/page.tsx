@@ -237,7 +237,11 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
               {order.delivery_street}
               {order.delivery_building_number ? `, ${order.delivery_building_number}` : ""}
               <br />
-              {order.delivery_area}, {order.delivery_city}
+              {order.delivery_area &&
+              !order.delivery_street.startsWith(order.delivery_area)
+                ? `${order.delivery_area}, `
+                : ""}
+              {order.delivery_city}
             </p>
             <p className="mt-3 text-sm text-[var(--foreground)]/70">
               {t("deliveryPhone")}:{" "}
