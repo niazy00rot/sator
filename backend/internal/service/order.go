@@ -157,6 +157,23 @@ func (s *OrderService) ListRestaurantOrders(ctx context.Context, actor Actor, q 
 	for _, r := range restaurants {
 		ids = append(ids, r.ID)
 	}
+	if q.RestaurantID != "" {
+		restaurantID, err := uuid.Parse(q.RestaurantID)
+		if err != nil {
+			return nil, 0, fmt.Errorf("%w: restaurant_id must be a UUID", ErrInvalidInput)
+		}
+		owned := false
+		for _, id := range ids {
+			if id == restaurantID {
+				owned = true
+				break
+			}
+		}
+		if !owned {
+			return nil, 0, ErrForbidden
+		}
+		ids = []uuid.UUID{restaurantID}
+	}
 	items, total, err := s.orders.ListOrders(ctx, repository.OrderFilter{
 		RestaurantIDs: ids, Status: q.Status, Offset: q.Offset(), Limit: q.PageSize,
 	})
@@ -223,7 +240,14 @@ func (s *OrderService) Cancel(ctx context.Context, id uuid.UUID, actor Actor, re
 	if !actor.IsAdmin && !isOwner {
 		return nil, ErrForbidden
 	}
-	if o.Status != OrderStatusPending && o.Status != OrderStatusConfirmed {
+	// The customer may only cancel while the order is still pending.
+	// The restaurant owner and the admin may also cancel a confirmed order.
+	isCustomerOnly := o.CustomerID == actor.UserID && !actor.IsAdmin && o.Restaurant.OwnerID != actor.UserID
+	if isCustomerOnly {
+		if o.Status != OrderStatusPending {
+			return nil, fmt.Errorf("%w: a customer can only cancel a pending order (current status: %s)", ErrConflict, o.Status)
+		}
+	} else if o.Status != OrderStatusPending && o.Status != OrderStatusConfirmed {
 		return nil, fmt.Errorf("%w: order in status %s can no longer be cancelled", ErrConflict, o.Status)
 	}
 	now := time.Now()

@@ -39,7 +39,7 @@ export default function DashboardPage() {
         let pageNumber = 1;
         let totalCount = 0;
         do {
-          const page = await listRestaurantOrders(undefined, pageNumber, 100);
+          const page = await listRestaurantOrders(undefined, pageNumber, 100, selected?.id);
           totalCount = page.total;
           all.push(...page.items);
           pageNumber += 1;
@@ -62,7 +62,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [t, tc]);
+  }, [t, tc, selected?.id]);
 
   const todayOrders = orders.filter((o) => isToday(o.created_at));
   const activeOrders = orders.filter((o) => ACTIVE_STATUSES.includes(o.status));
