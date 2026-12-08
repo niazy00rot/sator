@@ -10,7 +10,7 @@ import {
   MdVisibilityOff,
 } from "react-icons/md";
 
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 
 type FormErrors = {
   email?: string;
@@ -19,12 +19,12 @@ type FormErrors = {
 
 export default function LoginPage() {
   const t = useTranslations("auth.login");
+  const router = useRouter();
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
   useEffect(() => {
     document.title = "Login | Sator";
@@ -56,7 +56,6 @@ export default function LoginPage() {
     const formData = new FormData(form);
 
     setError("");
-    setSuccess("");
 
     const validationErrors = validateForm(formData);
 
@@ -106,11 +105,35 @@ export default function LoginPage() {
         throw new Error(message);
       }
 
-      setSuccess("You have logged in successfully!");
+      const payload: unknown = await response.json();
+      const user =
+        payload && typeof payload === "object" && "user" in payload
+          ? payload.user
+          : null;
+      const role =
+        user && typeof user === "object" && "role" in user
+          ? user.role
+          : null;
+      if (typeof role !== "string" || role.toLowerCase() !== "customer") {
+        try {
+          const logoutResponse = await fetch(`${apiBaseUrl}/api/auth/logout`, {
+            method: "POST",
+            credentials: "include",
+          });
+          if (!logoutResponse.ok) {
+            console.error(`Failed to clear non-customer session (HTTP ${logoutResponse.status})`);
+          }
+        } catch (logoutError) {
+          console.error("Failed to clear non-customer session:", logoutError);
+        }
+        setError(t("customerOnlyError"));
+        return;
+      }
+
       setErrors({});
       form.reset();
       setShowPassword(false);
-
+      router.replace("/");
     } catch (error) {
       setError(
         error instanceof Error
@@ -313,17 +336,6 @@ export default function LoginPage() {
 
               <p className="text-sm leading-6 text-red-500">
                 {error}
-              </p>
-            </div>
-          )}
-
-          {success && (
-            <div
-              role="status"
-              className="mt-4 rounded-2xl border border-green-500/15 bg-green-500/5 px-4 py-3"
-            >
-              <p className="text-sm leading-6 text-green-600">
-                {success}
               </p>
             </div>
           )}

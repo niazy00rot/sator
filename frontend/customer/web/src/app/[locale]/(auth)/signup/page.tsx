@@ -11,7 +11,7 @@ import {
   MdVisibilityOff,
 } from "react-icons/md";
 
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 
 type FormErrors = {
   name?: string;
@@ -23,12 +23,12 @@ type FormErrors = {
 
 export default function SignupPage() {
   const t = useTranslations("auth.signup");
+  const router = useRouter();
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
   useEffect(() => {
     document.title = "Sign up | Sator";
@@ -83,7 +83,6 @@ export default function SignupPage() {
     const formData = new FormData(form);
 
     setError("");
-    setSuccess("");
 
     const validationErrors = validateForm(formData);
 
@@ -137,10 +136,35 @@ export default function SignupPage() {
         throw new Error(message);
       }
 
-      setSuccess("Your account has been created successfully!");
+      const payload: unknown = await response.json();
+      const user =
+        payload && typeof payload === "object" && "user" in payload
+          ? payload.user
+          : null;
+      const role =
+        user && typeof user === "object" && "role" in user
+          ? user.role
+          : null;
+      if (typeof role !== "string" || role.toLowerCase() !== "customer") {
+        try {
+          const logoutResponse = await fetch(`${apiBaseUrl}/api/auth/logout`, {
+            method: "POST",
+            credentials: "include",
+          });
+          if (!logoutResponse.ok) {
+            console.error(`Failed to clear non-customer session (HTTP ${logoutResponse.status})`);
+          }
+        } catch (logoutError) {
+          console.error("Failed to clear non-customer session:", logoutError);
+        }
+        setError(t("customerOnlyError"));
+        return;
+      }
+
       setErrors({});
       form.reset();
       setShowPassword(false);
+      router.replace("/");
     } catch (error) {
       setError(
         error instanceof Error
@@ -402,18 +426,6 @@ export default function SignupPage() {
 
               <p className="text-sm leading-6 text-red-500">
                 {error}
-              </p>
-            </div>
-          )}
-
-          {/* Success Message */}
-          {success && (
-            <div
-              role="status"
-              className="mt-4 rounded-2xl border border-green-500/15 bg-green-500/5 px-4 py-3"
-            >
-              <p className="text-sm leading-6 text-green-600">
-                {success}
               </p>
             </div>
           )}

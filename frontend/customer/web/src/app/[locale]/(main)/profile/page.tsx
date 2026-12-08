@@ -6,10 +6,11 @@ import {
   MdAccountCircle,
   MdAdminPanelSettings,
   MdEmail,
+  MdLogout,
   MdPhone,
 } from "react-icons/md";
 
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 
 type Profile = {
   id: string;
@@ -43,10 +44,43 @@ function isProfileResponse(payload: unknown): payload is { data: Profile } {
 
 export default function ProfilePage() {
   const t = useTranslations("profilePage");
+  const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isUnauthenticated, setIsUnauthenticated] = useState(false);
   const [error, setError] = useState("");
+  const [logoutError, setLogoutError] = useState("");
+
+  const handleLogout = async () => {
+    setLogoutError("");
+    setIsLoggingOut(true);
+
+    try {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+      if (!apiBaseUrl) {
+        throw new Error("Authentication service is not configured");
+      }
+
+      const response = await fetch(`${apiBaseUrl}/api/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new Error(`Logout failed (HTTP ${response.status})`);
+      }
+
+      setIsUnauthenticated(true);
+      setProfile(null);
+      window.dispatchEvent(new Event("sator:auth-changed"));
+      router.replace("/login");
+    } catch (caughtError) {
+      console.error("Failed to log out:", caughtError);
+      setLogoutError(t("logoutError"));
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -185,6 +219,22 @@ export default function ProfilePage() {
                 </div>
               </div>
             </dl>
+            <div className="border-t border-[var(--foreground)]/8 p-6 sm:px-8">
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={isLoggingOut}
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-red-500/20 px-5 text-sm font-bold cursor-pointer text-red-600 transition hover:bg-red-500/5 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <MdLogout size={19} aria-hidden="true" />
+                {isLoggingOut ? t("loggingOut") : t("logout")}
+              </button>
+              {logoutError && (
+                <p role="alert" className="mt-3 text-sm text-red-600">
+                  {logoutError}
+                </p>
+              )}
+            </div>
           </section>
         ) : null}
       </div>

@@ -22,6 +22,14 @@ export default function Navbar() {
   const t = useTranslations("nav");
 
   useEffect(() => {
+    let active = true;
+    const handleAuthChange = () => {
+      active = false;
+      setIsAuthenticated(false);
+      setCartItemCount(0);
+    };
+    window.addEventListener("sator:auth-changed", handleAuthChange);
+
     const checkAuthentication = async () => {
       try {
         const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`, {
@@ -29,9 +37,9 @@ export default function Navbar() {
         });
 
         if (response.ok) {
-          setIsAuthenticated(true);
+          if (active) setIsAuthenticated(true);
         } else if (response.status === 401) {
-          setIsAuthenticated(false);
+          if (active) setIsAuthenticated(false);
         } else {
           throw new Error(`Authentication check failed (HTTP ${response.status})`);
         }
@@ -41,6 +49,10 @@ export default function Navbar() {
     };
 
     void checkAuthentication();
+    return () => {
+      active = false;
+      window.removeEventListener("sator:auth-changed", handleAuthChange);
+    };
   }, []);
 
   useEffect(() => {

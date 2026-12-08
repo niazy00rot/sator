@@ -87,6 +87,7 @@ func (c *AuthController) Register(ctx *gin.Context) {
 			"name":  response.User.Name,
 			"email": response.User.Email,
 			"phone": response.User.Phone,
+			"role":  response.Role,
 		},
 	})
 }
@@ -132,6 +133,7 @@ func (c *AuthController) Login(ctx *gin.Context) {
 			"name":  response.User.Name,
 			"email": response.User.Email,
 			"phone": response.User.Phone,
+			"role":  response.Role,
 		},
 	})
 }
