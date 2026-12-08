@@ -10,7 +10,9 @@ The platform consists of four main applications, each designed for a specific ty
 
 Production links:
 - Sator customer website: [https://satorgo.vercel.app](https://satorgo.vercel.app)
+- Sator customer app: [https://satorgo.vercel.app/app](https://satorgo.vercel.app/app)
 - Sator restaurant dashboard: [https://sator-restaurant.vercel.app](https://sator-restaurant.vercel.app)
+- Sator delivery app: [https://satorgo.vercel.app/delivery-app](https://satorgo.vercel.app/delivery-app)
 
 ## Tech Stack
 
