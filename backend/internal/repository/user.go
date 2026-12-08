@@ -51,7 +51,6 @@ func (r *UserRepo) UpdateName(ctx context.Context, id uuid.UUID, name string) er
 	return nil
 }
 
-// ListByRole returns active users holding the given role, ordered by name.
 func (r *UserRepo) ListByRole(ctx context.Context, roleName string, offset, limit int) ([]models.User, int64, error) {
 	q := r.db.WithContext(ctx).Model(&models.User{}).
 		Joins("JOIN roles ON roles.id = users.role_id").
