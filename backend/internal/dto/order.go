@@ -78,7 +78,8 @@ type UpdateDeliveryLocationRequest struct {
 
 type OrderListQuery struct {
 	Pagination
-	Status string `form:"status"`
+	Status       string `form:"status"`
+	RestaurantID string `form:"restaurant_id"`
 }
 
 

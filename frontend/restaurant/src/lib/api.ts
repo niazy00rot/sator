@@ -416,9 +416,11 @@ export async function listRestaurantOrders(
   status?: string,
   page = 1,
   pageSize = 20,
+  restaurantId?: string,
 ): Promise<PageResponse<Order>> {
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
   if (status) params.set("status", status);
+  if (restaurantId) params.set("restaurant_id", restaurantId);
   return apiFetch(`/api/orders/restaurant/mine?${params.toString()}`);
 }
 

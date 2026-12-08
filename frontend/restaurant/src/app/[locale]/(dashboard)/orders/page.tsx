@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { MdChevronLeft, MdChevronRight } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
+import { useRestaurant } from "@/lib/restaurant-context";
 import { listRestaurantOrders, ORDER_STATUSES, type Order } from "@/lib/api";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import OrderStatusBadge from "@/components/shared/OrderStatusBadge";
@@ -15,6 +16,8 @@ export default function OrdersPage() {
   const t = useTranslations("orders");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const { selected } = useRestaurant();
+  const selectedId = selected?.id;
 
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [page, setPage] = useState(1);
@@ -27,7 +30,7 @@ export default function OrdersPage() {
     setIsLoading(true);
     setError("");
     try {
-      const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE);
+      const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE, selectedId);
       setOrders(result.items);
       setTotal(result.total);
     } catch (caught) {
@@ -35,7 +38,7 @@ export default function OrdersPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [statusFilter, page, t]);
+  }, [statusFilter, page, t, selectedId]);
 
   useEffect(() => {
     let active = true;
@@ -44,7 +47,7 @@ export default function OrdersPage() {
       setIsLoading(true);
       setError("");
       try {
-        const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE);
+        const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE, selectedId);
         if (active) {
           setOrders(result.items);
           setTotal(result.total);
@@ -60,7 +63,7 @@ export default function OrdersPage() {
     return () => {
       active = false;
     };
-  }, [statusFilter, page, t]);
+  }, [statusFilter, page, t, selectedId]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

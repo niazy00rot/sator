@@ -2,10 +2,12 @@ package database
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"sator.local/backend/internal/models"
 )
@@ -28,10 +30,13 @@ func Seed(db *gorm.DB) error {
 			return err
 		}
 
+		if err := seedOrders(tx, userMap); err != nil {
+			return err
+		}
+
 		return nil
 	})
 }
-
 
 func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 	roles := []models.Role{
@@ -228,7 +233,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 	return roleMap, nil
 }
 
-
 func seedUsers(
 	tx *gorm.DB,
 	roleMap map[string]models.Role,
@@ -294,7 +298,6 @@ func seedUsers(
 
 	return userMap, nil
 }
-
 
 func seedRestaurants(
 	tx *gorm.DB,
@@ -573,6 +576,214 @@ func seedRestaurants(
 					)
 				}
 			}
+		}
+	}
+
+	return nil
+}
+
+// seedOrders creates a few demo orders in every status so the order flow
+// (pending -> confirmed -> preparing -> ready -> picked_up -> delivered,
+// plus one cancelled order) can be tried end to end right after db-reset.
+func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
+	user := func(email string) (models.User, error) {
+		u, ok := userMap[email]
+		if !ok {
+			return u, fmt.Errorf("seed user %s not found", email)
+		}
+		return u, nil
+	}
+
+	restaurant := func(name string) (models.Restaurant, error) {
+		var r models.Restaurant
+		if err := tx.First(&r, "name = ?", name).Error; err != nil {
+			return r, fmt.Errorf("seed restaurant %s: %w", name, err)
+		}
+		return r, nil
+	}
+
+	product := func(name string) (models.Product, error) {
+		var p models.Product
+		if err := tx.First(&p, "name = ?", name).Error; err != nil {
+			return p, fmt.Errorf("seed product %s: %w", name, err)
+		}
+		return p, nil
+	}
+
+	type itemSeed struct {
+		product string
+		qty     int
+	}
+
+	type orderSeed struct {
+		customer       string
+		restaurant     string
+		status         string
+		items          []itemSeed
+		driver         string // email of the assigned delivery man, "" = none
+		deliveryStatus string
+		cancelReason   string // "" = not cancelled
+		hoursAgo       int
+	}
+
+	orders := []orderSeed{
+		{
+			customer: "customer1@sator.local", restaurant: "Pizza House",
+			status: "pending", deliveryStatus: "pending", hoursAgo: 1,
+			items: []itemSeed{
+				{"Garden Margherita", 2},
+				{"Smoky Chicken", 1},
+			},
+		},
+		{
+			customer: "customer2@sator.local", restaurant: "Burger Station",
+			status: "confirmed", deliveryStatus: "pending", hoursAgo: 3,
+			items: []itemSeed{
+				{"Classic Stack", 1},
+				{"Crispy Chicken Burger", 1},
+			},
+		},
+		{
+			customer: "customer1@sator.local", restaurant: "Italian Corner",
+			status: "preparing", deliveryStatus: "pending", hoursAgo: 5,
+			items: []itemSeed{
+				{"Lemon Chicken Fettuccine", 2},
+			},
+		},
+		{
+			customer: "customer3@sator.local", restaurant: "Pizza House",
+			status: "ready", deliveryStatus: "assigned",
+			driver: "driver1@sator.local", hoursAgo: 7,
+			items: []itemSeed{
+				{"Roasted Veggie", 1},
+				{"Creamy Mushroom Penne", 1},
+			},
+		},
+		{
+			customer: "customer2@sator.local", restaurant: "Burger Station",
+			status: "picked_up", deliveryStatus: "picked_up",
+			driver: "driver1@sator.local", hoursAgo: 9,
+			items: []itemSeed{
+				{"Mushroom Swiss Burger", 2},
+			},
+		},
+		{
+			customer: "customer1@sator.local", restaurant: "Grill Master",
+			status: "delivered", deliveryStatus: "delivered",
+			driver: "driver2@sator.local", hoursAgo: 26,
+			items: []itemSeed{
+				{"Mixed Grill", 1},
+			},
+		},
+		{
+			customer: "customer3@sator.local", restaurant: "Ocean Basket",
+			status: "cancelled", deliveryStatus: "cancelled",
+			cancelReason: "Changed my mind", hoursAgo: 30,
+			items: []itemSeed{
+				{"Lemon Herb Fish", 1},
+			},
+		},
+	}
+
+	for _, seed := range orders {
+		cust, err := user(seed.customer)
+		if err != nil {
+			return err
+		}
+		rest, err := restaurant(seed.restaurant)
+		if err != nil {
+			return err
+		}
+
+		var items []models.OrderItem
+		subtotal := 0.0
+		for _, item := range seed.items {
+			p, err := product(item.product)
+			if err != nil {
+				return err
+			}
+			lineTotal := p.Price * float64(item.qty)
+			subtotal += lineTotal
+			items = append(items, models.OrderItem{
+				ProductID:   p.ID,
+				ProductName: p.Name,
+				UnitPrice:   p.Price,
+				Quantity:    item.qty,
+				LineTotal:   lineTotal,
+			})
+		}
+
+		method := "cash_on_delivery"
+		createdAt := time.Now().Add(-time.Duration(seed.hoursAgo) * time.Hour)
+
+		order := models.Order{
+			CustomerID:     cust.ID,
+			RestaurantID:   rest.ID,
+			Status:         seed.status,
+			PaymentMethod:  &method,
+			PaymentStatus:  "unpaid",
+			Subtotal:       subtotal,
+			DeliveryFee:    0,
+			Total:          subtotal,
+			DeliveryCity:   "Tanta",
+			DeliveryArea:   "City Center",
+			DeliveryStreet: "Demo Street 1",
+			DeliveryPhone:  cust.Phone,
+			CreatedAt:      createdAt,
+			UpdatedAt:      createdAt,
+		}
+
+		var driver *models.User
+		if seed.driver != "" {
+			d, err := user(seed.driver)
+			if err != nil {
+				return err
+			}
+			driver = &d
+			order.DeliveryManID = &d.ID
+		}
+
+		if seed.cancelReason != "" {
+			reason := seed.cancelReason
+			cancelledAt := createdAt.Add(30 * time.Minute)
+			order.CancelReason = &reason
+			order.CancelledAt = &cancelledAt
+		}
+
+		if err := tx.Omit(clause.Associations).Create(&order).Error; err != nil {
+			return fmt.Errorf("create seed order for %s: %w", seed.customer, err)
+		}
+
+		for i := range items {
+			items[i].OrderID = order.ID
+			items[i].CreatedAt = createdAt
+			items[i].UpdatedAt = createdAt
+			if err := tx.Omit(clause.Associations).Create(&items[i]).Error; err != nil {
+				return fmt.Errorf("create seed order item %s: %w", items[i].ProductName, err)
+			}
+		}
+
+		delivery := models.Delivery{
+			OrderID:   order.ID,
+			Status:    seed.deliveryStatus,
+			CreatedAt: createdAt,
+			UpdatedAt: createdAt,
+		}
+		if driver != nil {
+			delivery.DeliveryManID = &driver.ID
+			assignedAt := createdAt.Add(30 * time.Minute)
+			delivery.AssignedAt = &assignedAt
+			if seed.deliveryStatus == "picked_up" {
+				delivery.PickedUpAt = &assignedAt
+			}
+			if seed.deliveryStatus == "delivered" {
+				deliveredAt := createdAt.Add(50 * time.Minute)
+				delivery.PickedUpAt = &assignedAt
+				delivery.DeliveredAt = &deliveredAt
+			}
+		}
+		if err := tx.Omit(clause.Associations).Create(&delivery).Error; err != nil {
+			return fmt.Errorf("create seed delivery for order %s: %w", order.ID, err)
 		}
 	}
 
