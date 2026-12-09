@@ -13,31 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const (
-	DeliveryStatusPending   = models.DeliveryStatusPending
-	DeliveryStatusAssigned  = models.DeliveryStatusAssigned
-	DeliveryStatusPickedUp  = models.DeliveryStatusPickedUp
-	DeliveryStatusDelivered = models.DeliveryStatusDelivered
-	DeliveryStatusCancelled = models.DeliveryStatusCancelled
-)
-
-var deliveryTransitions = map[string][]string{
-	DeliveryStatusPending:   {DeliveryStatusAssigned, DeliveryStatusCancelled},
-	DeliveryStatusAssigned:  {DeliveryStatusPickedUp, DeliveryStatusCancelled},
-	DeliveryStatusPickedUp:  {DeliveryStatusDelivered},
-	DeliveryStatusDelivered: {},
-	DeliveryStatusCancelled: {},
-}
-
-func isDeliveryTransitionAllowed(from, to string) bool {
-	for _, next := range deliveryTransitions[from] {
-		if next == to {
-			return true
-		}
-	}
-	return false
-}
-
 type DeliveryService struct {
 	orders      *repository.OrderRepository
 	restaurants *repository.RestaurantRepository
@@ -98,7 +73,7 @@ func (s *DeliveryService) ListAssigned(ctx context.Context, actor Actor, p dto.P
 	return items, total, mapRepoErr(err)
 }
 
-func (s *DeliveryService) UpdateStatus(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateDeliveryStatusRequest) (*models.Delivery, error) {
+func (s *DeliveryService) UpdateOrderProgress(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateOrderProgressRequest) (*models.Delivery, error) {
 	d, err := s.get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -107,36 +82,29 @@ func (s *DeliveryService) UpdateStatus(ctx context.Context, id uuid.UUID, actor 
 	if !actor.IsAdmin && !isAssignedDriver {
 		return nil, ErrForbidden
 	}
-	if req.Status == DeliveryStatusAssigned {
-		return nil, fmt.Errorf("%w: assign a delivery man through the order assignment endpoint", ErrInvalidInput)
-	}
-	if !isDeliveryTransitionAllowed(d.Status, req.Status) {
-		return nil, fmt.Errorf("%w: cannot move delivery from %s to %s", ErrConflict, d.Status, req.Status)
+	if !isOrderTransitionAllowed(d.Order.Status, req.Status) {
+		return nil, fmt.Errorf("%w: cannot move order from %s to %s", ErrConflict, d.Order.Status, req.Status)
 	}
 	now := time.Now()
-	d.Status = req.Status
-	var order *models.Order
+	order := d.Order
+	order.Status = req.Status
 	switch req.Status {
-	case DeliveryStatusPickedUp:
+	case OrderStatusPickedUp:
 		d.PickedUpAt = &now
-		o := d.Order
-		o.Status = OrderStatusPickedUp
-		order = &o
-	case DeliveryStatusDelivered:
+	case OrderStatusDelivered:
 		d.DeliveredAt = &now
-		o := d.Order
-		o.Status = OrderStatusDelivered
-		order = &o
-	case DeliveryStatusCancelled:
-		o := d.Order
-		o.Status = OrderStatusCancelled
-		o.CancelledAt = &now
-		order = &o
+	case OrderStatusCancelled:
+		order.CancelledAt = &now
 	}
-	if err := s.orders.UpdateDeliveryWithOrder(ctx, d, order); err != nil {
+	if err := s.orders.UpdateDeliveryWithOrder(ctx, d, &order); err != nil {
 		return nil, mapRepoErr(err)
 	}
-	return s.get(ctx, id)
+	updatedOrder, err := s.orders.FindOrderByID(ctx, d.OrderID)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	d.Order = *updatedOrder
+	return d, nil
 }
 
 func (s *DeliveryService) UpdateLocation(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateDeliveryLocationRequest) (*models.Delivery, error) {
@@ -147,8 +115,8 @@ func (s *DeliveryService) UpdateLocation(ctx context.Context, id uuid.UUID, acto
 	if d.DeliveryManID == nil || *d.DeliveryManID != actor.UserID {
 		return nil, ErrForbidden
 	}
-	if d.Status != DeliveryStatusPickedUp {
-		return nil, fmt.Errorf("%w: location can only be updated while the delivery is picked up (current status: %s)", ErrConflict, d.Status)
+	if d.Order.Status != OrderStatusPickedUp {
+		return nil, fmt.Errorf("%w: location can only be updated while the order is picked up (current status: %s)", ErrConflict, d.Order.Status)
 	}
 	d.CurrentLatitude = req.Latitude
 	d.CurrentLongitude = req.Longitude

@@ -59,8 +59,8 @@ type AssignDeliveryRequest struct {
 	DeliveryManID uuid.UUID `json:"delivery_man_id" binding:"required"`
 }
 
-type UpdateDeliveryStatusRequest struct {
-	Status string `json:"status" binding:"required,oneof=PENDING ASSIGNED PICKED_UP DELIVERED CANCELLED"`
+type UpdateOrderProgressRequest struct {
+	Status string `json:"status" binding:"required,oneof=PICKED_UP DELIVERED CANCELLED"`
 }
 
 type UpdateDeliveryLocationRequest struct {
@@ -142,7 +142,6 @@ type OrderResponse struct {
 	RestaurantID           uuid.UUID           `json:"restaurant_id"`
 	DeliveryManID          *uuid.UUID          `json:"delivery_man_id"`
 	Status                 string              `json:"status"`
-	DeliveryStatus         string              `json:"delivery_status"`
 	PaymentMethod          *string             `json:"payment_method"`
 	PaymentStatus          string              `json:"payment_status"`
 	Subtotal               float64             `json:"subtotal"`
@@ -172,13 +171,9 @@ func NewOrderItemResponse(item *models.OrderItem) OrderItemResponse {
 }
 
 func NewOrderResponse(o *models.Order) OrderResponse {
-	deliveryStatus := ""
-	if o.Delivery != nil {
-		deliveryStatus = o.Delivery.Status
-	}
 	res := OrderResponse{
 		ID: o.ID, CustomerID: o.CustomerID, RestaurantID: o.RestaurantID,
-		DeliveryManID: o.DeliveryManID, Status: o.Status, DeliveryStatus: deliveryStatus,
+		DeliveryManID: o.DeliveryManID, Status: o.Status,
 		PaymentMethod: o.PaymentMethod, PaymentStatus: o.PaymentStatus,
 		Subtotal: o.Subtotal, DeliveryFee: o.DeliveryFee, Total: o.Total,
 		DeliveryCity: o.DeliveryCity, DeliveryArea: o.DeliveryArea,
@@ -206,7 +201,6 @@ type DeliveryResponse struct {
 	ID               uuid.UUID  `json:"id"`
 	OrderID          uuid.UUID  `json:"order_id"`
 	DeliveryManID    *uuid.UUID `json:"delivery_man_id"`
-	Status           string     `json:"status"`
 	AssignedAt       *time.Time `json:"assigned_at"`
 	PickedUpAt       *time.Time `json:"picked_up_at"`
 	DeliveredAt      *time.Time `json:"delivered_at"`
@@ -218,7 +212,7 @@ type DeliveryResponse struct {
 
 func NewDeliveryResponse(d *models.Delivery) DeliveryResponse {
 	return DeliveryResponse{
-		ID: d.ID, OrderID: d.OrderID, DeliveryManID: d.DeliveryManID, Status: d.Status,
+		ID: d.ID, OrderID: d.OrderID, DeliveryManID: d.DeliveryManID,
 		AssignedAt: d.AssignedAt, PickedUpAt: d.PickedUpAt, DeliveredAt: d.DeliveredAt,
 		CurrentLatitude: d.CurrentLatitude, CurrentLongitude: d.CurrentLongitude,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
@@ -231,4 +225,16 @@ func NewDeliveryResponses(list []models.Delivery) []DeliveryResponse {
 		out = append(out, NewDeliveryResponse(&list[i]))
 	}
 	return out
+}
+
+type OrderProgressResponse struct {
+	Order    OrderResponse    `json:"order"`
+	Delivery DeliveryResponse `json:"delivery"`
+}
+
+func NewOrderProgressResponse(d *models.Delivery) OrderProgressResponse {
+	return OrderProgressResponse{
+		Order:    NewOrderResponse(&d.Order),
+		Delivery: NewDeliveryResponse(d),
+	}
 }

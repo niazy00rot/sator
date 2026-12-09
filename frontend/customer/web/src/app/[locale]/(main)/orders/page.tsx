@@ -21,7 +21,6 @@ type OrderStatus = "PENDING" | "ASSIGNED" | "PICKED_UP" | "DELIVERED" | "CANCELL
 type CustomerOrder = {
   id: string;
   status: OrderStatus;
-  delivery_status: OrderStatus | "";
   total: number;
   created_at: string;
   items: OrderItem[];
@@ -68,9 +67,6 @@ function isCustomerOrder(value: unknown): value is CustomerOrder {
     "status" in value &&
     typeof value.status === "string" &&
     isOrderStatus(value.status) &&
-    "delivery_status" in value &&
-    typeof value.delivery_status === "string" &&
-    (value.delivery_status === "" || isOrderStatus(value.delivery_status)) &&
     "total" in value &&
     typeof value.total === "number" &&
     "created_at" in value &&
@@ -174,14 +170,6 @@ export default function OrdersPage() {
     DELIVERED: t("statusDelivered"),
     CANCELLED: t("statusCancelled"),
   };
-  const deliveryStatusLabels: Record<OrderStatus, string> = {
-    PENDING: t("deliveryPending"),
-    ASSIGNED: t("deliveryAssigned"),
-    PICKED_UP: t("deliveryPickedUp"),
-    DELIVERED: t("deliveryDelivered"),
-    CANCELLED: t("deliveryCancelled"),
-  };
-
   return (
     <main className="min-h-[calc(100vh-72px)] bg-[var(--background)]">
       <div className="mx-auto max-w-[1180px] px-5 py-10 sm:px-8 sm:py-14">
@@ -240,23 +228,13 @@ export default function OrdersPage() {
                     </p>
                   </div>
 
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-4">
                     <div className="rounded-2xl bg-[var(--background)]/70 p-4">
                       <p className="text-xs font-bold text-[var(--foreground)]/55">
                         {t("orderStatus")}
                       </p>
                       <p className="mt-1 text-sm font-bold text-[var(--foreground)]">
                         {orderStatusLabels[order.status]}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-[var(--background)]/70 p-4">
-                      <p className="text-xs font-bold text-[var(--foreground)]/55">
-                        {t("deliveryStatus")}
-                      </p>
-                      <p className="mt-1 text-sm font-bold text-[var(--foreground)]">
-                        {order.delivery_status
-                          ? deliveryStatusLabels[order.delivery_status]
-                          : ""}
                       </p>
                     </div>
                   </div>

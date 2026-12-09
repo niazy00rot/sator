@@ -24,7 +24,6 @@ type Cart = {
 type CheckoutOrder = {
   id: string;
   status: string;
-  delivery_status?: string;
 };
 
 function isCheckoutOrder(payload: unknown): payload is CheckoutOrder {
@@ -34,9 +33,7 @@ function isCheckoutOrder(payload: unknown): payload is CheckoutOrder {
     "id" in payload &&
     typeof payload.id === "string" &&
     "status" in payload &&
-    typeof payload.status === "string" &&
-    (!("delivery_status" in payload) ||
-      typeof payload.delivery_status === "string")
+    typeof payload.status === "string"
   );
 }
 
@@ -222,14 +219,6 @@ export default function CheckoutPage() {
                 ? t("orderPending")
                 : orderConfirmation.status}
             </p>
-            {orderConfirmation.delivery_status && (
-              <p className="mt-1 text-sm text-[var(--foreground)]/65">
-                {t("deliveryStatus")}:{" "}
-                {orderConfirmation.delivery_status === "PENDING"
-                  ? t("deliveryPending")
-                  : orderConfirmation.delivery_status}
-              </p>
-            )}
             <Link
               href="/orders"
               className="mt-6 inline-flex h-11 items-center rounded-full bg-[var(--primary-color)] px-5 text-sm font-bold text-white"

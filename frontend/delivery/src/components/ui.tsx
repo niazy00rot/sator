@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Brand } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { DeliveryStatus } from '@/lib/api';
+import type { OrderStatus } from '@/lib/api';
 import { dateLocale, type Language, type TranslationKey } from '@/lib/i18n';
 import { useLanguage } from '@/lib/preferences';
 
@@ -132,7 +132,7 @@ export function TextField({
 }
 
 const STATUS_META: Record<
-  DeliveryStatus,
+  OrderStatus,
   { labelKey: TranslationKey; background: string; color: string }
 > = {
   PENDING: { labelKey: 'status.pending', background: '#F3EDE2', color: '#746E68' },
@@ -142,7 +142,7 @@ const STATUS_META: Record<
   CANCELLED: { labelKey: 'status.cancelled', background: '#F3EDE2', color: '#C52C2C' },
 };
 
-export function StatusBadge({ status }: { status: DeliveryStatus }) {
+export function StatusBadge({ status }: { status: OrderStatus }) {
   const { t } = useLanguage();
   const meta = STATUS_META[status];
   return (

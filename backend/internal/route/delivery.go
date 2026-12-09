@@ -19,9 +19,8 @@ func RegisterDeliveryRoutes(api *gin.RouterGroup, h *controller.DeliveryControll
 		service.PermOrderReadRestaurant,
 		service.PermAdminDeliveryManage,
 	)
-	// Updating a delivery's status also moves the order status, so the
-	// order-side permission counts too.
-	updateStatus := middleware.RequireAnyPermission(authz,
+	// Driver progress updates change the linked order's status.
+	updateOrderProgress := middleware.RequireAnyPermission(authz,
 		service.PermDeliveryUpdateStatus,
 		service.PermOrderUpdateDelivery,
 	)
@@ -30,7 +29,7 @@ func RegisterDeliveryRoutes(api *gin.RouterGroup, h *controller.DeliveryControll
 	{
 		priv.GET("/deliveries/assigned", readAssigned, h.ListAssigned)
 		priv.GET("/deliveries/:id", readDelivery, h.GetDelivery)
-		priv.PATCH("/deliveries/:id/status", updateStatus, h.UpdateStatus)
+		priv.PATCH("/deliveries/:id/status", updateOrderProgress, h.UpdateOrderProgress)
 		priv.PATCH("/deliveries/:id/location", updateLocation, h.UpdateLocation)
 	}
 }

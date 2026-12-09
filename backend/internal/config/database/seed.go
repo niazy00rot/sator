@@ -613,20 +613,19 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 	}
 
 	type orderSeed struct {
-		customer       string
-		restaurant     string
-		status         string
-		items          []itemSeed
-		driver         string // email of the assigned delivery man, "" = none
-		deliveryStatus string
-		cancelReason   string // "" = not cancelled
-		hoursAgo       int
+		customer     string
+		restaurant   string
+		status       string
+		items        []itemSeed
+		driver       string // email of the assigned delivery man, "" = none
+		cancelReason string // "" = not cancelled
+		hoursAgo     int
 	}
 
 	orders := []orderSeed{
 		{
 			customer: "customer1@sator.local", restaurant: "Pizza House",
-			status: models.OrderStatusPending, deliveryStatus: models.DeliveryStatusPending, hoursAgo: 1,
+			status: models.OrderStatusPending, hoursAgo: 1,
 			items: []itemSeed{
 				{"Garden Margherita", 2},
 				{"Smoky Chicken", 1},
@@ -634,7 +633,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer2@sator.local", restaurant: "Burger Station",
-			status: models.OrderStatusAssigned, deliveryStatus: models.DeliveryStatusAssigned,
+			status: models.OrderStatusAssigned,
 			driver: "driver3@sator.local", hoursAgo: 3,
 			items: []itemSeed{
 				{"Classic Stack", 1},
@@ -643,7 +642,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer1@sator.local", restaurant: "Italian Corner",
-			status: models.OrderStatusAssigned, deliveryStatus: models.DeliveryStatusAssigned,
+			status: models.OrderStatusAssigned,
 			driver: "driver2@sator.local", hoursAgo: 5,
 			items: []itemSeed{
 				{"Lemon Chicken Fettuccine", 2},
@@ -651,7 +650,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer3@sator.local", restaurant: "Pizza House",
-			status: models.OrderStatusAssigned, deliveryStatus: models.DeliveryStatusAssigned,
+			status: models.OrderStatusAssigned,
 			driver: "driver1@sator.local", hoursAgo: 7,
 			items: []itemSeed{
 				{"Roasted Veggie", 1},
@@ -660,7 +659,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer2@sator.local", restaurant: "Burger Station",
-			status: models.OrderStatusPickedUp, deliveryStatus: models.DeliveryStatusPickedUp,
+			status: models.OrderStatusPickedUp,
 			driver: "driver1@sator.local", hoursAgo: 9,
 			items: []itemSeed{
 				{"Mushroom Swiss Burger", 2},
@@ -668,7 +667,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer1@sator.local", restaurant: "Grill Master",
-			status: models.OrderStatusDelivered, deliveryStatus: models.DeliveryStatusDelivered,
+			status: models.OrderStatusDelivered,
 			driver: "driver2@sator.local", hoursAgo: 26,
 			items: []itemSeed{
 				{"Mixed Grill", 1},
@@ -676,7 +675,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer3@sator.local", restaurant: "Ocean Basket",
-			status: models.OrderStatusCancelled, deliveryStatus: models.DeliveryStatusCancelled,
+			status:       models.OrderStatusCancelled,
 			cancelReason: "Changed my mind", hoursAgo: 30,
 			items: []itemSeed{
 				{"Lemon Herb Fish", 1},
@@ -764,7 +763,6 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 
 		delivery := models.Delivery{
 			OrderID:   order.ID,
-			Status:    seed.deliveryStatus,
 			CreatedAt: createdAt,
 			UpdatedAt: createdAt,
 		}
@@ -772,10 +770,10 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 			delivery.DeliveryManID = &driver.ID
 			assignedAt := createdAt.Add(30 * time.Minute)
 			delivery.AssignedAt = &assignedAt
-			if seed.deliveryStatus == models.DeliveryStatusPickedUp {
+			if seed.status == models.OrderStatusPickedUp {
 				delivery.PickedUpAt = &assignedAt
 			}
-			if seed.deliveryStatus == models.DeliveryStatusDelivered {
+			if seed.status == models.OrderStatusDelivered {
 				deliveredAt := createdAt.Add(50 * time.Minute)
 				delivery.PickedUpAt = &assignedAt
 				delivery.DeliveredAt = &deliveredAt

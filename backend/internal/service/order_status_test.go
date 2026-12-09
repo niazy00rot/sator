@@ -24,26 +24,6 @@ func TestOrderTransitionsUseUnifiedStatuses(t *testing.T) {
 	}
 }
 
-func TestDeliveryTransitionsUseUnifiedStatuses(t *testing.T) {
-	tests := []struct {
-		from string
-		to   string
-		want bool
-	}{
-		{DeliveryStatusPending, DeliveryStatusAssigned, true},
-		{DeliveryStatusAssigned, DeliveryStatusPickedUp, true},
-		{DeliveryStatusPickedUp, DeliveryStatusDelivered, true},
-		{DeliveryStatusAssigned, DeliveryStatusCancelled, true},
-		{DeliveryStatusPickedUp, "ON_THE_WAY", false},
-	}
-
-	for _, test := range tests {
-		if got := isDeliveryTransitionAllowed(test.from, test.to); got != test.want {
-			t.Errorf("isDeliveryTransitionAllowed(%q, %q) = %t, want %t", test.from, test.to, got, test.want)
-		}
-	}
-}
-
 func TestOrderStatusFilterAcceptsOnlyUnifiedStatuses(t *testing.T) {
 	for _, status := range []string{
 		"",

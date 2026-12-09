@@ -59,7 +59,7 @@ export const ar = {
 
   'detail.errorLoad': 'تعذر تحميل تفاصيل التوصيل.',
   'detail.errorUpdate': 'تعذر تحديث الحالة. حاول مرة أخرى.',
-  'detail.statusTitle': 'حالة التوصيل',
+  'detail.statusTitle': 'حالة الطلب',
   'detail.cancelledNote': 'تم إلغاء هذا الطلب.',
   'detail.restaurant': 'المطعم',
   'detail.deliveryAddress': 'عنوان التوصيل',
@@ -167,7 +167,7 @@ export const en: Translations = {
 
   'detail.errorLoad': 'Could not load delivery details.',
   'detail.errorUpdate': 'Could not update the status. Please try again.',
-  'detail.statusTitle': 'Delivery status',
+  'detail.statusTitle': 'Order status',
   'detail.cancelledNote': 'This order was cancelled.',
   'detail.restaurant': 'Restaurant',
   'detail.deliveryAddress': 'Delivery address',

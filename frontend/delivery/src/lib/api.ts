@@ -126,20 +126,19 @@ export type UserProfile = {
   role: string;
 };
 
-export type DeliveryStatus =
+export type OrderStatus =
   | 'PENDING'
   | 'ASSIGNED'
   | 'PICKED_UP'
   | 'DELIVERED'
   | 'CANCELLED';
 
-export type DeliveryProgressStatus = 'PICKED_UP' | 'DELIVERED';
+export type OrderProgressStatus = 'PICKED_UP' | 'DELIVERED';
 
 export type Delivery = {
   id: string;
   order_id: string;
   delivery_man_id: string | null;
-  status: DeliveryStatus;
   assigned_at: string | null;
   picked_up_at: string | null;
   delivered_at: string | null;
@@ -165,8 +164,7 @@ export type Order = {
   customer_id: string;
   restaurant_id: string;
   delivery_man_id: string | null;
-  status: DeliveryStatus;
-  delivery_status: DeliveryStatus | '';
+  status: OrderStatus;
   payment_method: string | null;
   payment_status: string;
   subtotal: number;
@@ -183,6 +181,11 @@ export type Order = {
   items: OrderItem[];
   created_at: string;
   updated_at: string;
+};
+
+export type OrderProgressResponse = {
+  order: Order;
+  delivery: Delivery;
 };
 
 export type Restaurant = {
@@ -291,11 +294,11 @@ export async function getRestaurant(id: string): Promise<Restaurant> {
   return apiRequest<Restaurant>(`/api/restaurants/${id}`);
 }
 
-export async function updateDeliveryStatus(
+export async function updateOrderProgressFromDelivery(
   id: string,
-  status: DeliveryProgressStatus,
-): Promise<Delivery> {
-  return apiRequest<Delivery>(`/api/deliveries/${id}/status`, {
+  status: OrderProgressStatus,
+): Promise<OrderProgressResponse> {
+  return apiRequest<OrderProgressResponse>(`/api/deliveries/${id}/status`, {
     method: 'PATCH',
     body: JSON.stringify({ status }),
   });

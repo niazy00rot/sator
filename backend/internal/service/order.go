@@ -228,13 +228,7 @@ func (s *OrderService) Cancel(ctx context.Context, id uuid.UUID, actor Actor, re
 	o.Status = OrderStatusCancelled
 	o.CancelledAt = &now
 	o.CancelReason = req.Reason
-	var delivery *models.Delivery
-	if o.Delivery != nil && o.Delivery.Status != DeliveryStatusDelivered && o.Delivery.Status != DeliveryStatusCancelled {
-		d := *o.Delivery
-		d.Status = DeliveryStatusCancelled
-		delivery = &d
-	}
-	if err := s.orders.UpdateOrderWithDelivery(ctx, o, delivery); err != nil {
+	if err := s.orders.UpdateOrder(ctx, o); err != nil {
 		return nil, mapRepoErr(err)
 	}
 	return s.get(ctx, id)
@@ -260,9 +254,6 @@ func (s *OrderService) AssignDelivery(ctx context.Context, id uuid.UUID, actor A
 	if o.Delivery == nil {
 		return nil, fmt.Errorf("%w: order has no delivery record", ErrInvalidInput)
 	}
-	if o.Delivery.Status != DeliveryStatusPending {
-		return nil, fmt.Errorf("%w: delivery is already %s", ErrConflict, o.Delivery.Status)
-	}
 	driver, err := s.orders.FindUserWithRole(ctx, req.DeliveryManID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -276,7 +267,6 @@ func (s *OrderService) AssignDelivery(ctx context.Context, id uuid.UUID, actor A
 	now := time.Now()
 	delivery := *o.Delivery
 	delivery.DeliveryManID = &driver.ID
-	delivery.Status = DeliveryStatusAssigned
 	delivery.AssignedAt = &now
 	o.DeliveryManID = &driver.ID
 	o.Status = OrderStatusAssigned

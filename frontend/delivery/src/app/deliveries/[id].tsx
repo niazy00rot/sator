@@ -28,24 +28,24 @@ import {
   getErrorMessage,
   getErrorStatus,
   requireDeliveryDriver,
-  updateDeliveryStatus,
+  updateOrderProgressFromDelivery,
   type DeliveryDetails,
-  type DeliveryProgressStatus,
-  type DeliveryStatus,
+  type OrderProgressStatus,
+  type OrderStatus,
 } from '@/lib/api';
 import { reportCurrentLocation } from '@/lib/location';
 import { useLanguage } from '@/lib/preferences';
 import type { TranslationKey } from '@/lib/i18n';
 
 type NextAction = {
-  status: DeliveryProgressStatus;
+  status: OrderProgressStatus;
   labelKey: TranslationKey;
   confirmTitleKey: TranslationKey;
   confirmMessageKey: TranslationKey;
   reportLocation: boolean;
 };
 
-const NEXT_ACTION: Partial<Record<DeliveryStatus, NextAction>> = {
+const NEXT_ACTION: Partial<Record<OrderStatus, NextAction>> = {
   ASSIGNED: {
     status: 'PICKED_UP',
     labelKey: 'detail.actionPickedUp',
@@ -62,14 +62,14 @@ const NEXT_ACTION: Partial<Record<DeliveryStatus, NextAction>> = {
   },
 };
 
-const TIMELINE: { key: DeliveryStatus; labelKey: TranslationKey }[] = [
+const TIMELINE: { key: OrderStatus; labelKey: TranslationKey }[] = [
   { key: 'PENDING', labelKey: 'status.pending' },
   { key: 'ASSIGNED', labelKey: 'status.assigned' },
   { key: 'PICKED_UP', labelKey: 'status.pickedUp' },
   { key: 'DELIVERED', labelKey: 'status.delivered' },
 ];
 
-const STATUS_ORDER: DeliveryStatus[] = [
+const STATUS_ORDER: OrderStatus[] = [
   'PENDING',
   'ASSIGNED',
   'PICKED_UP',
@@ -123,9 +123,11 @@ export default function DeliveryDetailScreen() {
               if (action.reportLocation) {
                 await reportCurrentLocation(id);
               }
-              const updated = await updateDeliveryStatus(id, action.status);
+              const updated = await updateOrderProgressFromDelivery(id, action.status);
               setDetails((prev) =>
-                prev ? { ...prev, delivery: updated } : prev,
+                prev
+                  ? { ...prev, order: updated.order, delivery: updated.delivery }
+                  : prev,
               );
             } catch (caughtError) {
               if (getErrorStatus(caughtError) === 401) {
@@ -164,8 +166,8 @@ export default function DeliveryDetailScreen() {
   }
 
   const { delivery, order, restaurant } = details;
-  const action = NEXT_ACTION[delivery.status];
-  const currentIndex = STATUS_ORDER.indexOf(delivery.status);
+  const action = NEXT_ACTION[order.status];
+  const currentIndex = STATUS_ORDER.indexOf(order.status);
   const sep = t('common.listSeparator');
   const address = [order.delivery_street, order.delivery_area, order.delivery_city]
     .filter(Boolean)
@@ -173,7 +175,7 @@ export default function DeliveryDetailScreen() {
   const restaurantAddress = [restaurant.street, restaurant.area, restaurant.city]
     .filter(Boolean)
     .join(sep);
-  const timelineTime: Partial<Record<DeliveryStatus, string | null>> = {
+  const timelineTime: Partial<Record<OrderStatus, string | null>> = {
     ASSIGNED: delivery.assigned_at,
     PICKED_UP: delivery.picked_up_at,
     DELIVERED: delivery.delivered_at,
@@ -193,7 +195,7 @@ export default function DeliveryDetailScreen() {
           <Text style={[styles.title, { color: theme.text }]}>
             {t('common.orderNumber', { id: order.id.slice(0, 8) })}
           </Text>
-          <StatusBadge status={delivery.status} />
+          <StatusBadge status={order.status} />
         </View>
 
         {error ? <ErrorMessage message={error} /> : null}
@@ -204,7 +206,7 @@ export default function DeliveryDetailScreen() {
           </Text>
           {TIMELINE.map((step, index) => {
             const done =
-              delivery.status === 'DELIVERED'
+              order.status === 'DELIVERED'
                 ? true
                 : currentIndex >= 0 && index <= currentIndex;
             const time = timelineTime[step.key];
@@ -233,7 +235,7 @@ export default function DeliveryDetailScreen() {
               </View>
             );
           })}
-          {delivery.status === 'CANCELLED' ? (
+          {order.status === 'CANCELLED' ? (
             <Text style={[styles.cancelledNote, { color: Brand.danger }]}>
               {t('detail.cancelledNote')}
             </Text>
@@ -334,7 +336,7 @@ export default function DeliveryDetailScreen() {
             onPress={() => runAction(action)}
             disabled={actionLoading}
           />
-        ) : delivery.status === 'DELIVERED' ? (
+        ) : order.status === 'DELIVERED' ? (
           <View style={styles.doneBox}>
             <Text style={[styles.doneText, { color: Brand.success }]}>
               {t('detail.deliveredDone')}

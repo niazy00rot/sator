@@ -28,14 +28,14 @@ import {
   listAssignedDeliveries,
   requireDeliveryDriver,
   type Delivery,
-  type DeliveryStatus,
+  type OrderStatus,
   type Order,
   type UserProfile,
 } from '@/lib/api';
 import { useLanguage } from '@/lib/preferences';
 import type { TranslationKey } from '@/lib/i18n';
 
-type Filter = 'all' | DeliveryStatus;
+type Filter = 'all' | OrderStatus;
 
 const FILTER_KEYS: { key: Filter; labelKey: TranslationKey }[] = [
   { key: 'all', labelKey: 'deliveries.filterAll' },
@@ -92,7 +92,7 @@ export default function DeliveriesScreen() {
 
   const visible = filter === 'all'
     ? deliveries
-    : deliveries.filter((d) => d.status === filter);
+    : deliveries.filter((d) => orders.get(d.id)?.status === filter);
 
   const renderItem = ({ item }: { item: Delivery }) => {
     const order = orders.get(item.id);
@@ -103,7 +103,7 @@ export default function DeliveriesScreen() {
         onPress={() => router.push(`/deliveries/${item.id}`)}>
         <Card>
           <View style={styles.cardHead}>
-            <StatusBadge status={item.status} />
+            {order ? <StatusBadge status={order.status} /> : null}
             <Text style={[styles.cardDate, { color: theme.textSecondary }]}>
               {formatDateTime(item.assigned_at ?? item.created_at, language)}
             </Text>

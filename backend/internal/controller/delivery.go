@@ -56,7 +56,7 @@ func (h *DeliveryController) ListAssigned(c *gin.Context) {
 	})
 }
 
-func (h *DeliveryController) UpdateStatus(c *gin.Context) {
+func (h *DeliveryController) UpdateOrderProgress(c *gin.Context) {
 	actor, ok := h.required(c)
 	if !ok {
 		return
@@ -65,17 +65,17 @@ func (h *DeliveryController) UpdateStatus(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req dto.UpdateDeliveryStatusRequest
+	var req dto.UpdateOrderProgressRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		bindError(c, err)
 		return
 	}
-	d, err := h.svc.UpdateStatus(c.Request.Context(), id, actor, req)
+	d, err := h.svc.UpdateOrderProgress(c.Request.Context(), id, actor, req)
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewDeliveryResponse(d))
+	c.JSON(http.StatusOK, dto.NewOrderProgressResponse(d))
 }
 
 func (h *DeliveryController) UpdateLocation(c *gin.Context) {
