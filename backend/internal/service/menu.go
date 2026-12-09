@@ -31,11 +31,34 @@ func (s *MenuService) visibleRestaurant(ctx context.Context, id uuid.UUID, actor
 	if err != nil {
 		return nil, false, mapRepoErr(err)
 	}
-	manage := canManage(actor, r)
+	manage, err := s.canManage(ctx, actor, r)
+	if err != nil {
+		return nil, false, err
+	}
 	if !manage && r.Status != RestaurantStatusApproved {
 		return nil, false, ErrNotFound
 	}
 	return r, manage, nil
+}
+
+func (s *MenuService) canManage(ctx context.Context, actor *Actor, r *models.Restaurant) (bool, error) {
+	if actor == nil {
+		return false, nil
+	}
+	if actor.IsAdmin {
+		return true, nil
+	}
+	if r.OwnerID != actor.UserID {
+		return false, nil
+	}
+	primary, err := s.restaurants.FindPrimaryByOwner(ctx, actor.UserID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, mapRepoErr(err)
+	}
+	return primary.ID == r.ID, nil
 }
 
 func (s *MenuService) manageableRestaurant(ctx context.Context, id uuid.UUID, actor Actor) (*models.Restaurant, error) {
@@ -43,7 +66,11 @@ func (s *MenuService) manageableRestaurant(ctx context.Context, id uuid.UUID, ac
 	if err != nil {
 		return nil, mapRepoErr(err)
 	}
-	if !canManage(&actor, r) {
+	manage, err := s.canManage(ctx, &actor, r)
+	if err != nil {
+		return nil, err
+	}
+	if !manage {
 		return nil, ErrForbidden
 	}
 	return r, nil
@@ -62,7 +89,6 @@ func (s *MenuService) categoryBelongsTo(ctx context.Context, categoryID, restaur
 	}
 	return nil
 }
-
 
 func (s *MenuService) GetMenu(ctx context.Context, restaurantID uuid.UUID, actor *Actor) ([]models.Category, error) {
 	_, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)
@@ -172,7 +198,6 @@ func (s *MenuService) DeleteCategory(ctx context.Context, id uuid.UUID, actor Ac
 	}
 	return mapRepoErr(s.menu.DeleteCategory(ctx, id))
 }
-
 
 func (s *MenuService) ListProducts(ctx context.Context, restaurantID uuid.UUID, actor *Actor, q dto.ProductListQuery) ([]models.Product, int64, error) {
 	_, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)

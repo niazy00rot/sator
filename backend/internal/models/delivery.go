@@ -6,6 +6,14 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	DeliveryStatusPending   = "PENDING"
+	DeliveryStatusAssigned  = "ASSIGNED"
+	DeliveryStatusPickedUp  = "PICKED_UP"
+	DeliveryStatusDelivered = "DELIVERED"
+	DeliveryStatusCancelled = "CANCELLED"
+)
+
 type Delivery struct {
 	ID            uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	OrderID       uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex" json:"order_id"`
@@ -13,7 +21,7 @@ type Delivery struct {
 	DeliveryManID *uuid.UUID `gorm:"type:uuid;index" json:"delivery_man_id"`
 	DeliveryMan   *User      `gorm:"foreignKey:DeliveryManID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL" json:"-"`
 
-	Status string `gorm:"type:varchar(30);not null;default:pending" json:"status"`
+	Status string `gorm:"type:varchar(30);not null;default:PENDING" json:"status"`
 
 	AssignedAt  *time.Time `json:"assigned_at"`
 	PickedUpAt  *time.Time `json:"picked_up_at"`

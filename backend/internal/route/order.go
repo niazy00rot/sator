@@ -22,11 +22,6 @@ func RegisterOrderRoutes(api *gin.RouterGroup, h *controller.OrderController, au
 		service.PermOrderReadAssigned,
 		service.PermAdminOrderRead,
 	)
-	updateOrderStatus := middleware.RequireAnyPermission(authz,
-		service.PermOrderUpdateRestaurant,
-		service.PermOrderUpdateDelivery,
-		service.PermAdminOrderUpdate,
-	)
 	cancelOrder := middleware.RequireAnyPermission(authz,
 		service.PermOrderCancelOwn,
 		service.PermOrderUpdateRestaurant,
@@ -44,7 +39,6 @@ func RegisterOrderRoutes(api *gin.RouterGroup, h *controller.OrderController, au
 		priv.GET("/orders/restaurant/mine", readRestaurant, h.ListRestaurantOrders)
 		priv.GET("/admin/orders", readAll, h.ListAll)
 		priv.GET("/orders/:id", readOrder, h.GetOrder)
-		priv.PATCH("/orders/:id/status", updateOrderStatus, h.UpdateStatus)
 		priv.POST("/orders/:id/cancel", cancelOrder, h.Cancel)
 		priv.POST("/orders/:id/assign-delivery", assignDelivery, h.AssignDelivery)
 	}

@@ -16,7 +16,7 @@ import { listAllOrders, listRestaurants, type Order } from "@/lib/api";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import OrderStatusBadge from "@/components/shared/OrderStatusBadge";
 
-const ACTIVE_STATUSES = ["pending", "confirmed", "preparing", "ready", "picked_up"];
+const ACTIVE_STATUSES = ["PENDING", "ASSIGNED", "PICKED_UP"];
 
 export default function DashboardPage() {
   const t = useTranslations("dashboard");
@@ -66,7 +66,7 @@ export default function DashboardPage() {
   const todayOrders = orders.filter((o) => isToday(o.created_at));
   const activeOrders = orders.filter((o) => ACTIVE_STATUSES.includes(o.status));
   const revenue = orders
-    .filter((o) => o.status === "delivered")
+    .filter((o) => o.status === "DELIVERED")
     .reduce((sum, o) => sum + o.total, 0);
   const recentOrders = orders.slice(0, 5);
 

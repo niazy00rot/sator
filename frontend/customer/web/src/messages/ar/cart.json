@@ -28,7 +28,7 @@
   "viewOrders": "عرض طلباتي",
   "orderNumber": "رقم الطلب",
   "orderStatus": "حالة الطلب",
-  "orderPending": "بانتظار تأكيد المطعم",
+  "orderPending": "بانتظار تعيين مندوب توصيل",
   "deliveryStatus": "حالة التوصيل",
   "deliveryPending": "بانتظار تعيين مندوب توصيل",
   "checkoutError": "تعذر تنفيذ طلبك. تحقق من البيانات وحاول مرة أخرى.",

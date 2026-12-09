@@ -30,6 +30,17 @@ func NewRestaurantRepository(db *gorm.DB) *RestaurantRepository {
 
 func (r *RestaurantRepository) Create(ctx context.Context, rest *models.Restaurant, categoryIDs []uuid.UUID) error {
 	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var owner models.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&owner, "id = ?", rest.OwnerID).Error; err != nil {
+			return err
+		}
+		var count int64
+		if err := tx.Model(&models.Restaurant{}).Where("owner_id = ?", rest.OwnerID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return ErrOwnerHasRestaurant
+		}
 		if err := tx.Omit(clause.Associations).Create(rest).Error; err != nil {
 			return err
 		}
@@ -43,6 +54,19 @@ func (r *RestaurantRepository) Create(ctx context.Context, rest *models.Restaura
 func (r *RestaurantRepository) FindByID(ctx context.Context, id uuid.UUID) (*models.Restaurant, error) {
 	var rest models.Restaurant
 	err := r.db.WithContext(ctx).Preload("RestaurantCategories").First(&rest, "id = ?", id).Error
+	if err != nil {
+		return nil, translate(err)
+	}
+	return &rest, nil
+}
+
+func (r *RestaurantRepository) FindPrimaryByOwner(ctx context.Context, ownerID uuid.UUID) (*models.Restaurant, error) {
+	var rest models.Restaurant
+	err := r.db.WithContext(ctx).
+		Preload("RestaurantCategories").
+		Where("owner_id = ?", ownerID).
+		Order("created_at ASC, id ASC").
+		First(&rest).Error
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -132,7 +156,6 @@ func syncCategories(tx *gorm.DB, rest *models.Restaurant, ids []uuid.UUID) error
 	}
 	return tx.Model(rest).Association("RestaurantCategories").Replace(cats)
 }
-
 
 func (r *RestaurantRepository) ListCategories(ctx context.Context) ([]models.RestaurantCategory, error) {
 	var cats []models.RestaurantCategory

@@ -8,10 +8,11 @@ import (
 )
 
 var (
-	ErrNotFound        = errors.New("record not found")
-	ErrDuplicate       = errors.New("duplicate value")
-	ErrInUse           = errors.New("reference constraint violated")
-	ErrUnknownCategory = errors.New("unknown category id")
+	ErrNotFound           = errors.New("record not found")
+	ErrDuplicate          = errors.New("duplicate value")
+	ErrInUse              = errors.New("reference constraint violated")
+	ErrUnknownCategory    = errors.New("unknown category id")
+	ErrOwnerHasRestaurant = errors.New("owner already has a restaurant")
 )
 
 func translate(err error) error {

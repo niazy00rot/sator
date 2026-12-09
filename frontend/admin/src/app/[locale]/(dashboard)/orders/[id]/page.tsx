@@ -6,16 +6,13 @@ import { MdArrowBack } from "react-icons/md";
 
 import { Link, useRouter } from "@/i18n/navigation";
 import {
-  ADMIN_NEXT_STATUSES,
   assignDelivery,
   cancelOrder,
   canAdminCancel,
   getOrder,
   listDrivers,
-  updateOrderStatus,
   type Driver,
   type Order,
-  type OrderStatus,
 } from "@/lib/api";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import OrderStatusBadge from "@/components/shared/OrderStatusBadge";
@@ -109,11 +106,6 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
     }
   };
 
-  const handleStatus = (status: OrderStatus) => {
-    if (!order) return;
-    void runAction(() => updateOrderStatus(order.id, status));
-  };
-
   const handleCancel = () => {
     if (!order) return;
     void runAction(() => cancelOrder(order.id, cancelReason.trim() || undefined));
@@ -143,16 +135,8 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
     );
   }
 
-  const nextStatuses = ADMIN_NEXT_STATUSES[order.status] ?? [];
-  const statusLabels: Record<string, string> = {
-    pending: t("statuses.pending"),
-    confirmed: t("statuses.confirmed"),
-    preparing: t("statuses.preparing"),
-    ready: t("statuses.ready"),
-    picked_up: t("statuses.picked_up"),
-    delivered: t("statuses.delivered"),
-    cancelled: t("statuses.cancelled"),
-  };
+  const canAssign = (order.status === "PENDING" || order.status === "ASSIGNED") && !order.delivery_man_id;
+  const canCancel = canAdminCancel(order.status);
 
   return (
     <div className="space-y-6">
@@ -267,28 +251,12 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
           <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
             <h2 className="text-lg font-black text-[var(--foreground)]">{t("actions")}</h2>
 
-            {nextStatuses.length === 0 && !canAdminCancel(order.status) && order.status !== "ready" && (
+            {!canAssign && !canCancel && (
               <p className="mt-3 text-sm text-[var(--foreground)]/60">{tc("noResults")}</p>
             )}
 
             <div className="mt-4 space-y-3">
-              {nextStatuses.map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  disabled={isActing}
-                  onClick={() => handleStatus(status)}
-                  className={`w-full cursor-pointer rounded-full py-3 text-sm font-black text-white transition-colors disabled:opacity-60 ${
-                    status === "cancelled"
-                      ? "bg-red-500 hover:bg-red-600"
-                      : "bg-[var(--primary-color)] hover:bg-[var(--primary-hover)]"
-                  }`}
-                >
-                  {status === "cancelled" ? t("cancelOrder") : (statusLabels[status] ?? status)}
-                </button>
-              ))}
-
-              {order.status === "ready" && (
+              {canAssign && (
                 <>
                   {!showAssign ? (
                     <button
@@ -345,7 +313,7 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
                 </>
               )}
 
-              {canAdminCancel(order.status) && !nextStatuses.includes("cancelled") && (
+              {canCancel && (
                 <>
                   {!showCancel ? (
                     <button

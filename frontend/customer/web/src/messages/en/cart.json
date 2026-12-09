@@ -28,7 +28,7 @@
   "viewOrders": "View my orders",
   "orderNumber": "Order number",
   "orderStatus": "Order status",
-  "orderPending": "Waiting for restaurant confirmation",
+  "orderPending": "Waiting for a delivery partner to be assigned",
   "deliveryStatus": "Delivery status",
   "deliveryPending": "Waiting for a delivery partner",
   "checkoutError": "Your order could not be placed. Please check your details and try again.",

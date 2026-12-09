@@ -54,7 +54,6 @@ export const ar = {
   'status.pending': 'بانتظار التعيين',
   'status.assigned': 'تم التعيين',
   'status.pickedUp': 'تم الاستلام',
-  'status.onTheWay': 'في الطريق',
   'status.delivered': 'تم التوصيل',
   'status.cancelled': 'ملغي',
 
@@ -79,10 +78,6 @@ export const ar = {
   'detail.actionPickedUpTitle': 'تأكيد الاستلام',
   'detail.actionPickedUpMessage':
     'هل استلمت الطلب من المطعم؟ لا يمكن التراجع عن هذا الإجراء.',
-  'detail.actionOnTheWay': 'في الطريق',
-  'detail.actionOnTheWayTitle': 'تأكيد التحرك',
-  'detail.actionOnTheWayMessage':
-    'هل تحركت بالطلب نحو العميل؟ لا يمكن التراجع عن هذا الإجراء.',
   'detail.actionDelivered': 'تم التوصيل',
   'detail.actionDeliveredTitle': 'تأكيد التوصيل',
   'detail.actionDeliveredMessage':
@@ -166,8 +161,7 @@ export const en: Translations = {
 
   'status.pending': 'Pending assignment',
   'status.assigned': 'Assigned',
-  'status.pickedUp': 'Picked up',
-  'status.onTheWay': 'On the way',
+  'status.pickedUp': 'Picked up · on the way',
   'status.delivered': 'Delivered',
   'status.cancelled': 'Cancelled',
 
@@ -192,10 +186,6 @@ export const en: Translations = {
   'detail.actionPickedUpTitle': 'Confirm pickup',
   'detail.actionPickedUpMessage':
     'Did you pick up the order from the restaurant? This cannot be undone.',
-  'detail.actionOnTheWay': 'On the way',
-  'detail.actionOnTheWayTitle': 'Confirm departure',
-  'detail.actionOnTheWayMessage':
-    'Did you leave with the order to the customer? This cannot be undone.',
   'detail.actionDelivered': 'Delivered',
   'detail.actionDeliveredTitle': 'Confirm delivery',
   'detail.actionDeliveredMessage':

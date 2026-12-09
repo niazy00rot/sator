@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -13,19 +14,17 @@ import (
 )
 
 const (
-	DeliveryStatusPending   = "pending"
-	DeliveryStatusAssigned  = "assigned"
-	DeliveryStatusPickedUp  = "picked_up"
-	DeliveryStatusOnTheWay  = "on_the_way"
-	DeliveryStatusDelivered = "delivered"
-	DeliveryStatusCancelled = "cancelled"
+	DeliveryStatusPending   = models.DeliveryStatusPending
+	DeliveryStatusAssigned  = models.DeliveryStatusAssigned
+	DeliveryStatusPickedUp  = models.DeliveryStatusPickedUp
+	DeliveryStatusDelivered = models.DeliveryStatusDelivered
+	DeliveryStatusCancelled = models.DeliveryStatusCancelled
 )
 
 var deliveryTransitions = map[string][]string{
 	DeliveryStatusPending:   {DeliveryStatusAssigned, DeliveryStatusCancelled},
 	DeliveryStatusAssigned:  {DeliveryStatusPickedUp, DeliveryStatusCancelled},
-	DeliveryStatusPickedUp:  {DeliveryStatusOnTheWay},
-	DeliveryStatusOnTheWay:  {DeliveryStatusDelivered},
+	DeliveryStatusPickedUp:  {DeliveryStatusDelivered},
 	DeliveryStatusDelivered: {},
 	DeliveryStatusCancelled: {},
 }
@@ -40,11 +39,12 @@ func isDeliveryTransitionAllowed(from, to string) bool {
 }
 
 type DeliveryService struct {
-	orders *repository.OrderRepository
+	orders      *repository.OrderRepository
+	restaurants *repository.RestaurantRepository
 }
 
-func NewDeliveryService(orders *repository.OrderRepository) *DeliveryService {
-	return &DeliveryService{orders: orders}
+func NewDeliveryService(orders *repository.OrderRepository, restaurants *repository.RestaurantRepository) *DeliveryService {
+	return &DeliveryService{orders: orders, restaurants: restaurants}
 }
 
 func (s *DeliveryService) get(ctx context.Context, id uuid.UUID) (*models.Delivery, error) {
@@ -55,17 +55,27 @@ func (s *DeliveryService) get(ctx context.Context, id uuid.UUID) (*models.Delive
 	return d, nil
 }
 
-func canViewDelivery(actor *Actor, d *models.Delivery) bool {
+func (s *DeliveryService) canView(ctx context.Context, actor *Actor, d *models.Delivery) (bool, error) {
 	if actor == nil {
-		return false
+		return false, nil
 	}
 	if actor.IsAdmin {
-		return true
+		return true, nil
 	}
 	if d.DeliveryManID != nil && *d.DeliveryManID == actor.UserID {
-		return true
+		return true, nil
 	}
-	return d.Order.Restaurant.OwnerID == actor.UserID
+	if d.Order.Restaurant.OwnerID != actor.UserID {
+		return false, nil
+	}
+	restaurant, err := s.restaurants.FindPrimaryByOwner(ctx, actor.UserID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, mapRepoErr(err)
+	}
+	return restaurant.ID == d.Order.RestaurantID, nil
 }
 
 func (s *DeliveryService) GetDelivery(ctx context.Context, id uuid.UUID, actor Actor) (*models.Delivery, error) {
@@ -73,7 +83,11 @@ func (s *DeliveryService) GetDelivery(ctx context.Context, id uuid.UUID, actor A
 	if err != nil {
 		return nil, err
 	}
-	if !canViewDelivery(&actor, d) {
+	canView, err := s.canView(ctx, &actor, d)
+	if err != nil {
+		return nil, err
+	}
+	if !canView {
 		return nil, ErrForbidden
 	}
 	return d, nil
@@ -113,6 +127,11 @@ func (s *DeliveryService) UpdateStatus(ctx context.Context, id uuid.UUID, actor 
 		o := d.Order
 		o.Status = OrderStatusDelivered
 		order = &o
+	case DeliveryStatusCancelled:
+		o := d.Order
+		o.Status = OrderStatusCancelled
+		o.CancelledAt = &now
+		order = &o
 	}
 	if err := s.orders.UpdateDeliveryWithOrder(ctx, d, order); err != nil {
 		return nil, mapRepoErr(err)
@@ -128,8 +147,8 @@ func (s *DeliveryService) UpdateLocation(ctx context.Context, id uuid.UUID, acto
 	if d.DeliveryManID == nil || *d.DeliveryManID != actor.UserID {
 		return nil, ErrForbidden
 	}
-	if d.Status != DeliveryStatusPickedUp && d.Status != DeliveryStatusOnTheWay {
-		return nil, fmt.Errorf("%w: location can only be updated while the delivery is picked up or on the way (current status: %s)", ErrConflict, d.Status)
+	if d.Status != DeliveryStatusPickedUp {
+		return nil, fmt.Errorf("%w: location can only be updated while the delivery is picked up (current status: %s)", ErrConflict, d.Status)
 	}
 	d.CurrentLatitude = req.Latitude
 	d.CurrentLongitude = req.Longitude

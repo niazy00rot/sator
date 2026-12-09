@@ -218,14 +218,14 @@ export default function CheckoutPage() {
             </p>
             <p className="mt-4 text-sm font-bold text-[var(--foreground)]">
               {t("orderStatus")}:{" "}
-              {orderConfirmation.status === "pending"
+              {orderConfirmation.status === "PENDING"
                 ? t("orderPending")
                 : orderConfirmation.status}
             </p>
             {orderConfirmation.delivery_status && (
               <p className="mt-1 text-sm text-[var(--foreground)]/65">
                 {t("deliveryStatus")}:{" "}
-                {orderConfirmation.delivery_status === "pending"
+                {orderConfirmation.delivery_status === "PENDING"
                   ? t("deliveryPending")
                   : orderConfirmation.delivery_status}
               </p>

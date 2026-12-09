@@ -14,13 +14,11 @@ import (
 )
 
 const (
-	OrderStatusPending   = "pending"
-	OrderStatusConfirmed = "confirmed"
-	OrderStatusPreparing = "preparing"
-	OrderStatusReady     = "ready"
-	OrderStatusPickedUp  = "picked_up"
-	OrderStatusDelivered = "delivered"
-	OrderStatusCancelled = "cancelled"
+	OrderStatusPending   = models.OrderStatusPending
+	OrderStatusAssigned  = models.OrderStatusAssigned
+	OrderStatusPickedUp  = models.OrderStatusPickedUp
+	OrderStatusDelivered = models.OrderStatusDelivered
+	OrderStatusCancelled = models.OrderStatusCancelled
 
 	PaymentStatusUnpaid   = "unpaid"
 	PaymentStatusPaid     = "paid"
@@ -28,19 +26,11 @@ const (
 )
 
 var orderTransitions = map[string][]string{
-	OrderStatusPending:   {OrderStatusConfirmed, OrderStatusCancelled},
-	OrderStatusConfirmed: {OrderStatusPreparing, OrderStatusCancelled},
-	OrderStatusPreparing: {OrderStatusReady},
-	OrderStatusReady:     {OrderStatusPickedUp},
+	OrderStatusPending:   {OrderStatusAssigned, OrderStatusCancelled},
+	OrderStatusAssigned:  {OrderStatusPickedUp, OrderStatusCancelled},
 	OrderStatusPickedUp:  {OrderStatusDelivered},
 	OrderStatusDelivered: {},
 	OrderStatusCancelled: {},
-}
-
-var orderStatusTargetsByRole = map[string][]string{
-	"admin":      {OrderStatusConfirmed, OrderStatusPreparing, OrderStatusReady, OrderStatusPickedUp, OrderStatusDelivered, OrderStatusCancelled},
-	"restaurant": {OrderStatusConfirmed, OrderStatusPreparing, OrderStatusReady, OrderStatusCancelled},
-	"delivery":   {OrderStatusPickedUp, OrderStatusDelivered},
 }
 
 func isOrderTransitionAllowed(from, to string) bool {
@@ -50,6 +40,15 @@ func isOrderTransitionAllowed(from, to string) bool {
 		}
 	}
 	return false
+}
+
+func validateOrderStatusFilter(status string) error {
+	switch status {
+	case "", OrderStatusPending, OrderStatusAssigned, OrderStatusPickedUp, OrderStatusDelivered, OrderStatusCancelled:
+		return nil
+	default:
+		return fmt.Errorf("%w: unsupported order status %q", ErrInvalidInput, status)
+	}
 }
 
 type OrderService struct {
@@ -70,20 +69,31 @@ func (s *OrderService) get(ctx context.Context, id uuid.UUID) (*models.Order, er
 	return o, nil
 }
 
-func canViewOrder(actor *Actor, o *models.Order) bool {
+func (s *OrderService) ownsPrimaryRestaurant(ctx context.Context, userID, restaurantID uuid.UUID) (bool, error) {
+	restaurant, err := s.restaurants.FindPrimaryByOwner(ctx, userID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, mapRepoErr(err)
+	}
+	return restaurant.ID == restaurantID, nil
+}
+
+func (s *OrderService) canViewOrder(ctx context.Context, actor *Actor, o *models.Order) (bool, error) {
 	if actor == nil {
-		return false
+		return false, nil
 	}
-	if actor.IsAdmin {
-		return true
+	if actor.IsAdmin || o.CustomerID == actor.UserID {
+		return true, nil
 	}
-	if o.CustomerID == actor.UserID {
-		return true
+	if o.DeliveryManID != nil && *o.DeliveryManID == actor.UserID {
+		return true, nil
 	}
-	if o.Restaurant.OwnerID == actor.UserID {
-		return true
+	if o.Restaurant.OwnerID != actor.UserID {
+		return false, nil
 	}
-	return o.DeliveryManID != nil && *o.DeliveryManID == actor.UserID
+	return s.ownsPrimaryRestaurant(ctx, actor.UserID, o.RestaurantID)
 }
 
 func (s *OrderService) CreateOrder(ctx context.Context, actor Actor, req dto.CreateOrderRequest) (*models.Order, error) {
@@ -130,13 +140,20 @@ func (s *OrderService) GetOrder(ctx context.Context, id uuid.UUID, actor Actor) 
 	if err != nil {
 		return nil, err
 	}
-	if !canViewOrder(&actor, o) {
+	canView, err := s.canViewOrder(ctx, &actor, o)
+	if err != nil {
+		return nil, err
+	}
+	if !canView {
 		return nil, ErrForbidden
 	}
 	return o, nil
 }
 
 func (s *OrderService) ListMine(ctx context.Context, actor Actor, q dto.OrderListQuery) ([]models.Order, int64, error) {
+	if err := validateOrderStatusFilter(q.Status); err != nil {
+		return nil, 0, err
+	}
 	items, total, err := s.orders.ListOrders(ctx, repository.OrderFilter{
 		CustomerID: &actor.UserID, Status: q.Status, Offset: q.Offset(), Limit: q.PageSize,
 	})
@@ -144,32 +161,23 @@ func (s *OrderService) ListMine(ctx context.Context, actor Actor, q dto.OrderLis
 }
 
 func (s *OrderService) ListRestaurantOrders(ctx context.Context, actor Actor, q dto.OrderListQuery) ([]models.Order, int64, error) {
-	restaurants, _, err := s.restaurants.List(ctx, repository.RestaurantFilter{
-		OwnerID: &actor.UserID, Offset: 0, Limit: 100,
-	})
+	if err := validateOrderStatusFilter(q.Status); err != nil {
+		return nil, 0, err
+	}
+	restaurant, err := s.restaurants.FindPrimaryByOwner(ctx, actor.UserID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return []models.Order{}, 0, nil
+	}
 	if err != nil {
 		return nil, 0, mapRepoErr(err)
 	}
-	if len(restaurants) == 0 {
-		return []models.Order{}, 0, nil
-	}
-	ids := make([]uuid.UUID, 0, len(restaurants))
-	for _, r := range restaurants {
-		ids = append(ids, r.ID)
-	}
+	ids := []uuid.UUID{restaurant.ID}
 	if q.RestaurantID != "" {
 		restaurantID, err := uuid.Parse(q.RestaurantID)
 		if err != nil {
 			return nil, 0, fmt.Errorf("%w: restaurant_id must be a UUID", ErrInvalidInput)
 		}
-		owned := false
-		for _, id := range ids {
-			if id == restaurantID {
-				owned = true
-				break
-			}
-		}
-		if !owned {
+		if restaurantID != restaurant.ID {
 			return nil, 0, ErrForbidden
 		}
 		ids = []uuid.UUID{restaurantID}
@@ -184,51 +192,13 @@ func (s *OrderService) ListAll(ctx context.Context, actor Actor, q dto.OrderList
 	if !actor.IsAdmin {
 		return nil, 0, ErrForbidden
 	}
+	if err := validateOrderStatusFilter(q.Status); err != nil {
+		return nil, 0, err
+	}
 	items, total, err := s.orders.ListOrders(ctx, repository.OrderFilter{
 		Status: q.Status, Offset: q.Offset(), Limit: q.PageSize,
 	})
 	return items, total, mapRepoErr(err)
-}
-
-func (s *OrderService) UpdateStatus(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateOrderStatusRequest) (*models.Order, error) {
-	o, err := s.get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	role := ""
-	switch {
-	case actor.IsAdmin:
-		role = "admin"
-	case o.Restaurant.OwnerID == actor.UserID:
-		role = "restaurant"
-	case o.DeliveryManID != nil && *o.DeliveryManID == actor.UserID:
-		role = "delivery"
-	default:
-		return nil, ErrForbidden
-	}
-	allowed := false
-	for _, target := range orderStatusTargetsByRole[role] {
-		if target == req.Status {
-			allowed = true
-			break
-		}
-	}
-	if !allowed {
-		return nil, fmt.Errorf("%w: %s may not set status to %s", ErrForbidden, role, req.Status)
-	}
-	if !isOrderTransitionAllowed(o.Status, req.Status) {
-		return nil, fmt.Errorf("%w: cannot move order from %s to %s", ErrConflict, o.Status, req.Status)
-	}
-	o.Status = req.Status
-	if req.Status == OrderStatusCancelled {
-		now := time.Now()
-		o.CancelledAt = &now
-		o.CancelReason = req.CancelReason
-	}
-	if err := s.orders.UpdateOrder(ctx, o); err != nil {
-		return nil, mapRepoErr(err)
-	}
-	return s.get(ctx, id)
 }
 
 func (s *OrderService) Cancel(ctx context.Context, id uuid.UUID, actor Actor, req dto.CancelOrderRequest) (*models.Order, error) {
@@ -236,18 +206,22 @@ func (s *OrderService) Cancel(ctx context.Context, id uuid.UUID, actor Actor, re
 	if err != nil {
 		return nil, err
 	}
-	isOwner := o.CustomerID == actor.UserID || o.Restaurant.OwnerID == actor.UserID
+	ownsRestaurant, err := s.ownsPrimaryRestaurant(ctx, actor.UserID, o.RestaurantID)
+	if err != nil {
+		return nil, err
+	}
+	isOwner := o.CustomerID == actor.UserID || ownsRestaurant
 	if !actor.IsAdmin && !isOwner {
 		return nil, ErrForbidden
 	}
-	// The customer may only cancel while the order is still pending.
-	// The restaurant owner and the admin may also cancel a confirmed order.
-	isCustomerOnly := o.CustomerID == actor.UserID && !actor.IsAdmin && o.Restaurant.OwnerID != actor.UserID
+	// Customers may cancel only before a delivery is assigned. Restaurant
+	// owners and admins may also cancel an assigned order.
+	isCustomerOnly := o.CustomerID == actor.UserID && !actor.IsAdmin && !ownsRestaurant
 	if isCustomerOnly {
-		if o.Status != OrderStatusPending {
+		if !isOrderTransitionAllowed(o.Status, OrderStatusCancelled) || o.Status != OrderStatusPending {
 			return nil, fmt.Errorf("%w: a customer can only cancel a pending order (current status: %s)", ErrConflict, o.Status)
 		}
-	} else if o.Status != OrderStatusPending && o.Status != OrderStatusConfirmed {
+	} else if !isOrderTransitionAllowed(o.Status, OrderStatusCancelled) {
 		return nil, fmt.Errorf("%w: order in status %s can no longer be cancelled", ErrConflict, o.Status)
 	}
 	now := time.Now()
@@ -271,11 +245,17 @@ func (s *OrderService) AssignDelivery(ctx context.Context, id uuid.UUID, actor A
 	if err != nil {
 		return nil, err
 	}
-	if !actor.IsAdmin && o.Restaurant.OwnerID != actor.UserID {
+	ownsRestaurant, err := s.ownsPrimaryRestaurant(ctx, actor.UserID, o.RestaurantID)
+	if err != nil {
+		return nil, err
+	}
+	if !actor.IsAdmin && !ownsRestaurant {
 		return nil, ErrForbidden
 	}
-	if o.Status != OrderStatusReady {
-		return nil, fmt.Errorf("%w: only a ready order can be assigned a delivery man (current status: %s)", ErrConflict, o.Status)
+	canAssign := isOrderTransitionAllowed(o.Status, OrderStatusAssigned) ||
+		(o.Status == OrderStatusAssigned && o.DeliveryManID == nil)
+	if !canAssign || o.DeliveryManID != nil {
+		return nil, fmt.Errorf("%w: only an unassigned order can be assigned a delivery man (current status: %s)", ErrConflict, o.Status)
 	}
 	if o.Delivery == nil {
 		return nil, fmt.Errorf("%w: order has no delivery record", ErrInvalidInput)
@@ -299,6 +279,7 @@ func (s *OrderService) AssignDelivery(ctx context.Context, id uuid.UUID, actor A
 	delivery.Status = DeliveryStatusAssigned
 	delivery.AssignedAt = &now
 	o.DeliveryManID = &driver.ID
+	o.Status = OrderStatusAssigned
 	if err := s.orders.UpdateOrderWithDelivery(ctx, o, &delivery); err != nil {
 		return nil, mapRepoErr(err)
 	}

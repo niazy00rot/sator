@@ -11,11 +11,8 @@ import {
   canRestaurantCancel,
   getOrder,
   listDrivers,
-  RESTAURANT_NEXT_STATUSES,
-  updateOrderStatus,
   type Driver,
   type Order,
-  type OrderStatus,
 } from "@/lib/api";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import OrderStatusBadge from "@/components/shared/OrderStatusBadge";
@@ -109,11 +106,6 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
     }
   };
 
-  const handleStatus = (status: OrderStatus) => {
-    if (!order) return;
-    void runAction(() => updateOrderStatus(order.id, status));
-  };
-
   const handleCancel = () => {
     if (!order) return;
     void runAction(() => cancelOrder(order.id, cancelReason.trim() || undefined));
@@ -143,16 +135,8 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
     );
   }
 
-  const nextStatuses = RESTAURANT_NEXT_STATUSES[order.status] ?? [];
-  const statusLabels: Record<string, string> = {
-    pending: t("statuses.pending"),
-    confirmed: t("statuses.confirmed"),
-    preparing: t("statuses.preparing"),
-    ready: t("statuses.ready"),
-    picked_up: t("statuses.picked_up"),
-    delivered: t("statuses.delivered"),
-    cancelled: t("statuses.cancelled"),
-  };
+  const canAssign = (order.status === "PENDING" || order.status === "ASSIGNED") && !order.delivery_man_id;
+  const canCancel = canRestaurantCancel(order.status);
 
   return (
     <div className="space-y-6">
@@ -259,24 +243,12 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
           <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
             <h2 className="text-lg font-black text-[var(--foreground)]">{t("actions")}</h2>
 
-            {nextStatuses.length === 0 && !canRestaurantCancel(order.status) && order.status !== "ready" && (
+            {!canAssign && !canCancel && (
               <p className="mt-3 text-sm text-[var(--foreground)]/60">{t("noActions")}</p>
             )}
 
             <div className="mt-4 space-y-3">
-              {nextStatuses.map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  disabled={isActing}
-                  onClick={() => handleStatus(status)}
-                  className="w-full cursor-pointer rounded-full bg-[var(--primary-color)] py-3 text-sm font-black text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
-                >
-                  {statusLabels[status] ?? status}
-                </button>
-              ))}
-
-              {order.status === "ready" && !order.delivery_man_id && (
+              {canAssign && (
                 <>
                   {!showAssign ? (
                     <button
@@ -333,13 +305,11 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
                 </>
               )}
 
-              {/* A second assignment always fails on the backend (409:
-                  the delivery is already assigned), so don't offer it. */}
-              {order.status === "ready" && order.delivery_man_id && (
+              {order.status === "ASSIGNED" && order.delivery_man_id && (
                 <p className="mt-3 text-sm text-[var(--foreground)]/60">{t("deliveryAssigned")}</p>
               )}
 
-              {canRestaurantCancel(order.status) && (
+              {canCancel && (
                 <>
                   {!showCancel ? (
                     <button

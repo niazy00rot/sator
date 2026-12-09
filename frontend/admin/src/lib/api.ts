@@ -194,7 +194,7 @@ export type Order = {
   customer_id: string;
   restaurant_id: string;
   delivery_man_id: string | null;
-  status: string;
+  status: OrderStatus;
   payment_method: string | null;
   payment_status: string;
   subtotal: number;
@@ -218,33 +218,17 @@ export type Order = {
 // ---------- order statuses (backend/internal/service/order.go) ----------
 
 export const ORDER_STATUSES = [
-  "pending",
-  "confirmed",
-  "preparing",
-  "ready",
-  "picked_up",
-  "delivered",
-  "cancelled",
+  "PENDING",
+  "ASSIGNED",
+  "PICKED_UP",
+  "DELIVERED",
+  "CANCELLED",
 ] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-// What an admin may move an order to, from each status — mirrors the
-// backend's orderTransitions map (admin targets are a superset, the
-// transition map is the binding constraint). The backend enforces the
-// same transitions; this only drives the UI.
-export const ADMIN_NEXT_STATUSES: Record<string, OrderStatus[]> = {
-  pending: ["confirmed", "cancelled"],
-  confirmed: ["preparing", "cancelled"],
-  preparing: ["ready"],
-  ready: ["picked_up"],
-  picked_up: ["delivered"],
-  delivered: [],
-  cancelled: [],
-};
-
 export function canAdminCancel(status: string): boolean {
-  return status === "pending" || status === "confirmed";
+  return status === "PENDING" || status === "ASSIGNED";
 }
 
 // ---------- restaurant statuses (backend/internal/models) ----------
@@ -406,13 +390,6 @@ export async function listAllOrders(
 
 export async function getOrder(id: string): Promise<Order> {
   return apiFetch(`/api/orders/${id}`);
-}
-
-export async function updateOrderStatus(id: string, status: OrderStatus, cancelReason?: string): Promise<Order> {
-  return apiFetch(`/api/orders/${id}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status, cancel_reason: cancelReason ?? undefined }),
-  });
 }
 
 export async function cancelOrder(id: string, reason?: string): Promise<Order> {

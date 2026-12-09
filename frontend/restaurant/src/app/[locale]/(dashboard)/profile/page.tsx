@@ -48,7 +48,7 @@ const emptyForm: FormState = {
 export default function ProfilePage() {
   const t = useTranslations("profile");
   const tc = useTranslations("common");
-  const { selected, isLoading, error: contextError, refreshRestaurants } = useRestaurant();
+  const { restaurant, isLoading, error: contextError, refreshRestaurants } = useRestaurant();
 
   const [form, setForm] = useState<FormState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -66,18 +66,18 @@ export default function ProfilePage() {
 
   const formValue: FormState =
     form ??
-    (selected
+    (restaurant
       ? {
-          name: selected.name,
-          description: selected.description ?? "",
-          phone: selected.phone,
-          email: selected.email ?? "",
-          city: selected.city,
-          area: selected.area,
-          street: selected.street,
-          buildingNumber: selected.building_number ?? "",
-          logoUrl: selected.logo_url ?? "",
-          coverImageUrl: selected.cover_image_url ?? "",
+          name: restaurant.name,
+          description: restaurant.description ?? "",
+          phone: restaurant.phone,
+          email: restaurant.email ?? "",
+          city: restaurant.city,
+          area: restaurant.area,
+          street: restaurant.street,
+          buildingNumber: restaurant.building_number ?? "",
+          logoUrl: restaurant.logo_url ?? "",
+          coverImageUrl: restaurant.cover_image_url ?? "",
         }
       : emptyForm);
 
@@ -90,7 +90,7 @@ export default function ProfilePage() {
     setError("");
     setNotice("");
     try {
-      if (selected) {
+      if (restaurant) {
         const input: UpdateRestaurantInput = {
           name: formValue.name.trim() || undefined,
           description: formValue.description.trim() || null,
@@ -103,7 +103,7 @@ export default function ProfilePage() {
           logo_url: formValue.logoUrl.trim() || null,
           cover_image_url: formValue.coverImageUrl.trim() || null,
         };
-        await updateRestaurant(selected.id, input);
+        await updateRestaurant(restaurant.id, input);
       } else {
         if (!formValue.name.trim() || !formValue.phone.trim() || !formValue.city.trim() || !formValue.area.trim() || !formValue.street.trim()) {
           setError(t("missingFields"));
@@ -131,12 +131,12 @@ export default function ProfilePage() {
   };
 
   const handleToggleOpen = async () => {
-    if (!selected) return;
+    if (!restaurant) return;
     setIsTogglingOpen(true);
     setError("");
     setNotice("");
     try {
-      await setRestaurantOpen(selected.id, !selected.is_open);
+      await setRestaurantOpen(restaurant.id, !restaurant.is_open);
       await refreshRestaurants();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
@@ -150,7 +150,7 @@ export default function ProfilePage() {
   };
 
   const handleImageUpload = async (kind: "logo" | "cover", file: File | undefined) => {
-    if (!selected || !file) return;
+    if (!restaurant || !file) return;
     // Reject a bad file before uploading it: the backend only accepts
     // JPEG/PNG/WebP up to 5 MB and would reject it after a full upload.
     const invalid = validateImageFile(file);
@@ -167,9 +167,9 @@ export default function ProfilePage() {
     setNotice("");
     try {
       if (kind === "logo") {
-        await uploadRestaurantLogo(selected.id, file);
+        await uploadRestaurantLogo(restaurant.id, file);
       } else {
-        await uploadRestaurantCover(selected.id, file);
+        await uploadRestaurantCover(restaurant.id, file);
       }
       setNotice(t("imageUploaded"));
       setForm(null);
@@ -188,15 +188,15 @@ export default function ProfilePage() {
   };
 
   const handleImageDelete = async (kind: "logo" | "cover") => {
-    if (!selected) return;
+    if (!restaurant) return;
     setUploadingImage(kind);
     setImageError("");
     setNotice("");
     try {
       if (kind === "logo") {
-        await deleteRestaurantLogo(selected.id);
+        await deleteRestaurantLogo(restaurant.id);
       } else {
-        await deleteRestaurantCover(selected.id);
+        await deleteRestaurantCover(restaurant.id);
       }
       setNotice(t("imageRemoved"));
       setForm(null);
@@ -316,7 +316,7 @@ export default function ProfilePage() {
     return <p className="text-sm font-bold text-[var(--foreground)]/60">{tc("loading")}</p>;
   }
 
-  if (contextError && !selected) {
+  if (contextError && !restaurant) {
     return (
       <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-6 text-center dark:border-white/8">
         <p className="text-sm font-bold text-red-600">{contextError}</p>
@@ -342,10 +342,10 @@ export default function ProfilePage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black text-[var(--foreground)] sm:text-3xl">
-          {selected ? t("title") : t("createTitle")}
+          {restaurant ? t("title") : t("createTitle")}
         </h1>
         <p className="mt-1 text-sm text-[var(--foreground)]/60">
-          {selected ? t("subtitle") : t("createDescription")}
+          {restaurant ? t("subtitle") : t("createDescription")}
         </p>
       </div>
 
@@ -359,23 +359,23 @@ export default function ProfilePage() {
         <p className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm font-bold text-emerald-600">{notice}</p>
       )}
 
-      {selected && (
+      {restaurant && (
         <div className="flex flex-wrap items-center gap-4 rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 dark:border-white/8">
           <div className="flex-1">
             <p className="text-sm font-bold text-[var(--foreground)]/60">{t("status")}</p>
             <p className="mt-1 text-lg font-black text-[var(--foreground)]">
-              {statusLabels[selected.status] ?? selected.status}
+              {statusLabels[restaurant.status] ?? restaurant.status}
               {" · "}
-              {selected.is_open ? t("open") : t("closed")}
+              {restaurant.is_open ? t("open") : t("closed")}
             </p>
-            {selected.status !== "approved" && (
+            {restaurant.status !== "approved" && (
               <p className="mt-2 text-xs leading-6 text-amber-700 dark:text-amber-300">
                 {t("notApprovedWarning")}
               </p>
             )}
-            {selected.commission_rate != null && (
+            {restaurant.commission_rate != null && (
               <p className="mt-1 text-xs text-[var(--foreground)]/50">
-                {t("commissionRate")}: {selected.commission_rate}%
+                {t("commissionRate")}: {restaurant.commission_rate}%
               </p>
             )}
           </div>
@@ -385,16 +385,16 @@ export default function ProfilePage() {
             onClick={() => void handleToggleOpen()}
             className="cursor-pointer rounded-full bg-[var(--primary-color)] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
           >
-            {selected.is_open ? t("closed") : t("open")}
+            {restaurant.is_open ? t("closed") : t("open")}
           </button>
         </div>
       )}
 
-      {selected && (
+      {restaurant && (
         <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
           <div className="grid gap-6 sm:grid-cols-2">
-            {imageBlock("logo", t("logo"), selected.logo_url)}
-            {imageBlock("cover", t("cover"), selected.cover_image_url)}
+            {imageBlock("logo", t("logo"), restaurant.logo_url)}
+            {imageBlock("cover", t("cover"), restaurant.cover_image_url)}
           </div>
         </div>
       )}
@@ -429,7 +429,7 @@ export default function ProfilePage() {
           onClick={() => void handleSave()}
           className="mt-6 cursor-pointer rounded-full bg-[var(--primary-color)] px-6 py-3 text-sm font-black text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
         >
-          {isSaving ? tc("saving") : selected ? tc("save") : t("create")}
+          {isSaving ? tc("saving") : restaurant ? tc("save") : t("create")}
         </button>
       </div>
 

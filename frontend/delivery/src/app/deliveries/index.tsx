@@ -39,10 +39,11 @@ type Filter = 'all' | DeliveryStatus;
 
 const FILTER_KEYS: { key: Filter; labelKey: TranslationKey }[] = [
   { key: 'all', labelKey: 'deliveries.filterAll' },
-  { key: 'assigned', labelKey: 'status.assigned' },
-  { key: 'picked_up', labelKey: 'status.pickedUp' },
-  { key: 'on_the_way', labelKey: 'status.onTheWay' },
-  { key: 'delivered', labelKey: 'status.delivered' },
+  { key: 'PENDING', labelKey: 'status.pending' },
+  { key: 'ASSIGNED', labelKey: 'status.assigned' },
+  { key: 'PICKED_UP', labelKey: 'status.pickedUp' },
+  { key: 'DELIVERED', labelKey: 'status.delivered' },
+  { key: 'CANCELLED', labelKey: 'status.cancelled' },
 ];
 
 export default function DeliveriesScreen() {

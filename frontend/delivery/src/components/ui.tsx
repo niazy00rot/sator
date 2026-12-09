@@ -135,12 +135,11 @@ const STATUS_META: Record<
   DeliveryStatus,
   { labelKey: TranslationKey; background: string; color: string }
 > = {
-  pending: { labelKey: 'status.pending', background: '#F3EDE2', color: '#746E68' },
-  assigned: { labelKey: 'status.assigned', background: '#FBE2D8', color: '#C93200' },
-  picked_up: { labelKey: 'status.pickedUp', background: '#FBE2D8', color: '#C93200' },
-  on_the_way: { labelKey: 'status.onTheWay', background: '#FBE2D8', color: '#C93200' },
-  delivered: { labelKey: 'status.delivered', background: '#DDF0E4', color: '#17834D' },
-  cancelled: { labelKey: 'status.cancelled', background: '#F3EDE2', color: '#C52C2C' },
+  PENDING: { labelKey: 'status.pending', background: '#F3EDE2', color: '#746E68' },
+  ASSIGNED: { labelKey: 'status.assigned', background: '#FBE2D8', color: '#C93200' },
+  PICKED_UP: { labelKey: 'status.pickedUp', background: '#FBE2D8', color: '#C93200' },
+  DELIVERED: { labelKey: 'status.delivered', background: '#DDF0E4', color: '#17834D' },
+  CANCELLED: { labelKey: 'status.cancelled', background: '#F3EDE2', color: '#C52C2C' },
 };
 
 export function StatusBadge({ status }: { status: DeliveryStatus }) {

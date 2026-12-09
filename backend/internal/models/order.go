@@ -6,16 +6,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	OrderStatusPending   = "PENDING"
+	OrderStatusAssigned  = "ASSIGNED"
+	OrderStatusPickedUp  = "PICKED_UP"
+	OrderStatusDelivered = "DELIVERED"
+	OrderStatusCancelled = "CANCELLED"
+)
+
 type Order struct {
-	ID           uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	CustomerID   uuid.UUID  `gorm:"type:uuid;not null;index" json:"customer_id"`
-	Customer     User       `gorm:"foreignKey:CustomerID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"-"`
-	RestaurantID uuid.UUID  `gorm:"type:uuid;not null;index" json:"restaurant_id"`
-	Restaurant   Restaurant `gorm:"foreignKey:RestaurantID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"-"`
+	ID            uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	CustomerID    uuid.UUID  `gorm:"type:uuid;not null;index" json:"customer_id"`
+	Customer      User       `gorm:"foreignKey:CustomerID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"-"`
+	RestaurantID  uuid.UUID  `gorm:"type:uuid;not null;index" json:"restaurant_id"`
+	Restaurant    Restaurant `gorm:"foreignKey:RestaurantID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"-"`
 	DeliveryManID *uuid.UUID `gorm:"type:uuid;index" json:"delivery_man_id"`
 	DeliveryMan   *User      `gorm:"foreignKey:DeliveryManID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL" json:"-"`
 
-	Status        string  `gorm:"type:varchar(30);not null;default:pending" json:"status"`
+	Status        string  `gorm:"type:varchar(30);not null;default:PENDING" json:"status"`
 	PaymentMethod *string `gorm:"type:varchar(30)" json:"payment_method"`
 	PaymentStatus string  `gorm:"type:varchar(30);not null;default:unpaid" json:"payment_status"`
 

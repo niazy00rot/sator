@@ -40,8 +40,6 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // Destination requested before the redirect to login (?next=), and the
-  // reason for the redirect (?reason=wrong-role) — read during render.
   const nextPath = stripLocalePrefix(
     getSafeRedirectPath(searchParams.get("next")),
   );
@@ -58,7 +56,6 @@ function LoginForm() {
   useEffect(() => {
     document.title = "Login | Sator";
 
-    // Already signed in: go straight to the requested destination.
     let active = true;
     const checkSession = async () => {
       try {
@@ -68,7 +65,6 @@ function LoginForm() {
           router.replace(nextPath);
           return;
         }
-        // Signed in with the wrong account type: clear it.
         try {
           await logout();
         } catch (logoutError) {
@@ -77,8 +73,6 @@ function LoginForm() {
         dispatchAuthChanged();
         setError(t("customerOnlyError"));
       } catch (caughtError) {
-        // 401 (logged out) is the normal case here; anything else is
-        // logged and the login form stays usable.
         if (
           caughtError instanceof ApiError &&
           caughtError.status !== 401

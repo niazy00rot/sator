@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"strings"
@@ -20,8 +21,8 @@ const (
 	RestaurantStatusSuspended = "suspended"
 )
 
-func canManage(a *Actor, r *models.Restaurant) bool {
-	return a != nil && (a.IsAdmin || r.OwnerID == a.UserID)
+func canManage(a *Actor, r *models.Restaurant, primaryRestaurantID uuid.UUID) bool {
+	return a != nil && (a.IsAdmin || (r.OwnerID == a.UserID && r.ID == primaryRestaurantID))
 }
 
 type RestaurantService struct {
@@ -43,7 +44,32 @@ func (s *RestaurantService) get(ctx context.Context, id uuid.UUID) (*models.Rest
 	return r, nil
 }
 
+func (s *RestaurantService) canManage(ctx context.Context, actor *Actor, r *models.Restaurant) (bool, error) {
+	if actor == nil {
+		return false, nil
+	}
+	if actor.IsAdmin {
+		return true, nil
+	}
+	if r.OwnerID != actor.UserID {
+		return false, nil
+	}
+	primary, err := s.repo.FindPrimaryByOwner(ctx, actor.UserID)
+	if err != nil {
+		return false, mapRepoErr(err)
+	}
+	return canManage(actor, r, primary.ID), nil
+}
+
 func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.CreateRestaurantRequest) (*models.Restaurant, error) {
+	_, err := s.repo.FindPrimaryByOwner(ctx, actor.UserID)
+	if err == nil {
+		return nil, fmt.Errorf("%w: a restaurant account can only have one restaurant", ErrConflict)
+	}
+	if !errors.Is(err, repository.ErrNotFound) {
+		return nil, mapRepoErr(err)
+	}
+
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: name is required", ErrInvalidInput)
@@ -75,7 +101,10 @@ func (s *RestaurantService) GetByID(ctx context.Context, id uuid.UUID, actor *Ac
 	if err != nil {
 		return nil, false, err
 	}
-	manage := canManage(actor, r)
+	manage, err := s.canManage(ctx, actor, r)
+	if err != nil {
+		return nil, false, err
+	}
 	if !manage && r.Status != RestaurantStatusApproved {
 		return nil, false, ErrNotFound
 	}
@@ -109,10 +138,17 @@ func (s *RestaurantService) List(ctx context.Context, q dto.RestaurantListQuery,
 }
 
 func (s *RestaurantService) ListMine(ctx context.Context, actor Actor, p dto.Pagination) ([]models.Restaurant, int64, error) {
-	items, total, err := s.repo.List(ctx, repository.RestaurantFilter{
-		OwnerID: &actor.UserID, Offset: p.Offset(), Limit: p.PageSize,
-	})
-	return items, total, mapRepoErr(err)
+	primary, err := s.repo.FindPrimaryByOwner(ctx, actor.UserID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return []models.Restaurant{}, 0, nil
+	}
+	if err != nil {
+		return nil, 0, mapRepoErr(err)
+	}
+	if p.Page > 1 {
+		return []models.Restaurant{}, 1, nil
+	}
+	return []models.Restaurant{*primary}, 1, nil
 }
 
 func (s *RestaurantService) Update(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateRestaurantRequest) (*models.Restaurant, error) {
@@ -120,7 +156,11 @@ func (s *RestaurantService) Update(ctx context.Context, id uuid.UUID, actor Acto
 	if err != nil {
 		return nil, err
 	}
-	if !canManage(&actor, r) {
+	manage, err := s.canManage(ctx, &actor, r)
+	if err != nil {
+		return nil, err
+	}
+	if !manage {
 		return nil, ErrForbidden
 	}
 	setTrimmed := func(dst *string, src *string) {
@@ -167,7 +207,11 @@ func (s *RestaurantService) SetOpen(ctx context.Context, id uuid.UUID, actor Act
 	if err != nil {
 		return nil, err
 	}
-	if !canManage(&actor, r) {
+	manage, err := s.canManage(ctx, &actor, r)
+	if err != nil {
+		return nil, err
+	}
+	if !manage {
 		return nil, ErrForbidden
 	}
 	if open && r.Status != RestaurantStatusApproved {
@@ -208,7 +252,11 @@ func (s *RestaurantService) Delete(ctx context.Context, id uuid.UUID, actor Acto
 	if err != nil {
 		return err
 	}
-	if !canManage(&actor, r) {
+	manage, err := s.canManage(ctx, &actor, r)
+	if err != nil {
+		return err
+	}
+	if !manage {
 		return ErrForbidden
 	}
 	if err := mapRepoErr(s.repo.Delete(ctx, id)); err != nil {
@@ -265,7 +313,11 @@ func (s *RestaurantService) uploadImage(ctx context.Context, id uuid.UUID, actor
 	if err != nil {
 		return nil, err
 	}
-	if !canManage(&actor, r) {
+	manage, err := s.canManage(ctx, &actor, r)
+	if err != nil {
+		return nil, err
+	}
+	if !manage {
 		return nil, ErrForbidden
 	}
 	url, publicID, err := s.uploader.UploadImageTo(ctx, fh, restaurantImageFolder)
@@ -300,7 +352,11 @@ func (s *RestaurantService) deleteImage(ctx context.Context, id uuid.UUID, actor
 	if err != nil {
 		return nil, err
 	}
-	if !canManage(&actor, r) {
+	manage, err := s.canManage(ctx, &actor, r)
+	if err != nil {
+		return nil, err
+	}
+	if !manage {
 		return nil, ErrForbidden
 	}
 	var oldPublicID string
@@ -323,7 +379,6 @@ func (s *RestaurantService) deleteImage(ctx context.Context, id uuid.UUID, actor
 	// Re-fetch so the returned UpdatedAt is fresh.
 	return s.get(ctx, id)
 }
-
 
 func (s *RestaurantService) ListCategories(ctx context.Context) ([]models.RestaurantCategory, error) {
 	cats, err := s.repo.ListCategories(ctx)

@@ -30,6 +30,7 @@ import {
   requireDeliveryDriver,
   updateDeliveryStatus,
   type DeliveryDetails,
+  type DeliveryProgressStatus,
   type DeliveryStatus,
 } from '@/lib/api';
 import { reportCurrentLocation } from '@/lib/location';
@@ -37,7 +38,7 @@ import { useLanguage } from '@/lib/preferences';
 import type { TranslationKey } from '@/lib/i18n';
 
 type NextAction = {
-  status: DeliveryStatus;
+  status: DeliveryProgressStatus;
   labelKey: TranslationKey;
   confirmTitleKey: TranslationKey;
   confirmMessageKey: TranslationKey;
@@ -45,22 +46,15 @@ type NextAction = {
 };
 
 const NEXT_ACTION: Partial<Record<DeliveryStatus, NextAction>> = {
-  assigned: {
-    status: 'picked_up',
+  ASSIGNED: {
+    status: 'PICKED_UP',
     labelKey: 'detail.actionPickedUp',
     confirmTitleKey: 'detail.actionPickedUpTitle',
     confirmMessageKey: 'detail.actionPickedUpMessage',
     reportLocation: true,
   },
-  picked_up: {
-    status: 'on_the_way',
-    labelKey: 'detail.actionOnTheWay',
-    confirmTitleKey: 'detail.actionOnTheWayTitle',
-    confirmMessageKey: 'detail.actionOnTheWayMessage',
-    reportLocation: false,
-  },
-  on_the_way: {
-    status: 'delivered',
+  PICKED_UP: {
+    status: 'DELIVERED',
     labelKey: 'detail.actionDelivered',
     confirmTitleKey: 'detail.actionDeliveredTitle',
     confirmMessageKey: 'detail.actionDeliveredMessage',
@@ -69,17 +63,17 @@ const NEXT_ACTION: Partial<Record<DeliveryStatus, NextAction>> = {
 };
 
 const TIMELINE: { key: DeliveryStatus; labelKey: TranslationKey }[] = [
-  { key: 'assigned', labelKey: 'status.assigned' },
-  { key: 'picked_up', labelKey: 'status.pickedUp' },
-  { key: 'on_the_way', labelKey: 'status.onTheWay' },
-  { key: 'delivered', labelKey: 'status.delivered' },
+  { key: 'PENDING', labelKey: 'status.pending' },
+  { key: 'ASSIGNED', labelKey: 'status.assigned' },
+  { key: 'PICKED_UP', labelKey: 'status.pickedUp' },
+  { key: 'DELIVERED', labelKey: 'status.delivered' },
 ];
 
 const STATUS_ORDER: DeliveryStatus[] = [
-  'assigned',
-  'picked_up',
-  'on_the_way',
-  'delivered',
+  'PENDING',
+  'ASSIGNED',
+  'PICKED_UP',
+  'DELIVERED',
 ];
 
 export default function DeliveryDetailScreen() {
@@ -180,9 +174,9 @@ export default function DeliveryDetailScreen() {
     .filter(Boolean)
     .join(sep);
   const timelineTime: Partial<Record<DeliveryStatus, string | null>> = {
-    assigned: delivery.assigned_at,
-    picked_up: delivery.picked_up_at,
-    delivered: delivery.delivered_at,
+    ASSIGNED: delivery.assigned_at,
+    PICKED_UP: delivery.picked_up_at,
+    DELIVERED: delivery.delivered_at,
   };
   const backChevron = dir === 'rtl' ? '›' : '‹';
 
@@ -210,7 +204,7 @@ export default function DeliveryDetailScreen() {
           </Text>
           {TIMELINE.map((step, index) => {
             const done =
-              delivery.status === 'delivered'
+              delivery.status === 'DELIVERED'
                 ? true
                 : currentIndex >= 0 && index <= currentIndex;
             const time = timelineTime[step.key];
@@ -239,7 +233,7 @@ export default function DeliveryDetailScreen() {
               </View>
             );
           })}
-          {delivery.status === 'cancelled' ? (
+          {delivery.status === 'CANCELLED' ? (
             <Text style={[styles.cancelledNote, { color: Brand.danger }]}>
               {t('detail.cancelledNote')}
             </Text>
@@ -340,7 +334,7 @@ export default function DeliveryDetailScreen() {
             onPress={() => runAction(action)}
             disabled={actionLoading}
           />
-        ) : delivery.status === 'delivered' ? (
+        ) : delivery.status === 'DELIVERED' ? (
           <View style={styles.doneBox}>
             <Text style={[styles.doneText, { color: Brand.success }]}>
               {t('detail.deliveredDone')}

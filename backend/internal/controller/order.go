@@ -116,28 +116,6 @@ func (h *OrderController) ListAll(c *gin.Context) {
 	})
 }
 
-func (h *OrderController) UpdateStatus(c *gin.Context) {
-	actor, ok := h.required(c)
-	if !ok {
-		return
-	}
-	id, ok := uuidParam(c, "id")
-	if !ok {
-		return
-	}
-	var req dto.UpdateOrderStatusRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		bindError(c, err)
-		return
-	}
-	order, err := h.svc.UpdateStatus(c.Request.Context(), id, actor, req)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, dto.NewOrderResponse(order))
-}
-
 func (h *OrderController) Cancel(c *gin.Context) {
 	actor, ok := h.required(c)
 	if !ok {

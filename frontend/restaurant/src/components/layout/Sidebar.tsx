@@ -19,14 +19,12 @@ import { useRestaurant } from "@/lib/restaurant-context";
 import { logout } from "@/lib/api";
 import { useState } from "react";
 
-const SELECTED_RESTAURANT_KEY = "sator:selected-restaurant-id";
-
 export default function Sidebar({ children }: { children: React.ReactNode }) {
   const t = useTranslations("nav");
   const tc = useTranslations("common");
   const pathname = usePathname();
   const router = useRouter();
-  const { user, restaurants, selected, selectRestaurant } = useRestaurant();
+  const { user, restaurant } = useRestaurant();
   const [menuOpen, setMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
@@ -45,9 +43,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     setLogoutFailed(false);
     try {
       await logout();
-      // Only after the server confirms the session is gone: clear the
-      // per-account local state, then leave the dashboard.
-      window.localStorage.removeItem(SELECTED_RESTAURANT_KEY);
+      // Only after the server confirms the session is gone, leave the dashboard.
       router.replace("/login");
     } catch {
       // The HttpOnly cookies are still alive, so the user is still logged
@@ -103,26 +99,9 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           <Image src="/logo.png" alt="Sator" width={130} height={40} priority />
         </Link>
 
-        {restaurants.length > 1 && (
-          <label className="mt-6 block">
-            <span className="text-xs font-bold text-[var(--foreground)]/50">{t("restaurant")}</span>
-            <select
-              value={selected?.id ?? ""}
-              onChange={(event) => selectRestaurant(event.target.value)}
-              className="mt-1.5 w-full rounded-2xl border border-[var(--foreground)]/10 bg-[var(--surface-color)] px-3 py-2.5 text-sm font-bold text-[var(--foreground)] outline-none focus:border-[var(--primary-color)]"
-            >
-              {restaurants.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
-        {selected && (
+        {restaurant && (
           <p className="mt-6 truncate text-sm font-black text-[var(--foreground)]">
-            {selected.name}
+            {restaurant.name}
           </p>
         )}
         {user && (
@@ -170,26 +149,10 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
         {menuOpen && (
           <div className="border-b border-black/5 bg-[var(--background)] px-4 py-4 lg:hidden dark:border-white/8">
-            {selected && (
+            {restaurant && (
               <p className="mb-3 truncate text-sm font-black text-[var(--foreground)]">
-                {selected.name}
+                {restaurant.name}
               </p>
-            )}
-            {restaurants.length > 1 && (
-              <label className="mb-4 block">
-                <span className="text-xs font-bold text-[var(--foreground)]/50">{t("restaurant")}</span>
-                <select
-                  value={selected?.id ?? ""}
-                  onChange={(event) => selectRestaurant(event.target.value)}
-                  className="mt-1.5 w-full rounded-2xl border border-[var(--foreground)]/10 bg-[var(--surface-color)] px-3 py-2.5 text-sm font-bold text-[var(--foreground)] outline-none focus:border-[var(--primary-color)]"
-                >
-                  {restaurants.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
             )}
             {nav}
             <button

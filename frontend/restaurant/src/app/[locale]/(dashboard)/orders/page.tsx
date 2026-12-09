@@ -16,8 +16,8 @@ export default function OrdersPage() {
   const t = useTranslations("orders");
   const tc = useTranslations("common");
   const locale = useLocale();
-  const { selected } = useRestaurant();
-  const selectedId = selected?.id;
+  const { restaurant } = useRestaurant();
+  const restaurantId = restaurant?.id;
 
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [page, setPage] = useState(1);
@@ -30,7 +30,7 @@ export default function OrdersPage() {
     setIsLoading(true);
     setError("");
     try {
-      const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE, selectedId);
+      const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE, restaurantId);
       setOrders(result.items);
       setTotal(result.total);
     } catch (caught) {
@@ -38,7 +38,7 @@ export default function OrdersPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [statusFilter, page, t, selectedId]);
+  }, [statusFilter, page, t, restaurantId]);
 
   useEffect(() => {
     let active = true;
@@ -47,7 +47,7 @@ export default function OrdersPage() {
       setIsLoading(true);
       setError("");
       try {
-        const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE, selectedId);
+        const result = await listRestaurantOrders(statusFilter || undefined, page, PAGE_SIZE, restaurantId);
         if (active) {
           setOrders(result.items);
           setTotal(result.total);
@@ -63,18 +63,16 @@ export default function OrdersPage() {
     return () => {
       active = false;
     };
-  }, [statusFilter, page, t, selectedId]);
+  }, [statusFilter, page, t, restaurantId]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const statusLabels: Record<string, string> = {
-    pending: t("statuses.pending"),
-    confirmed: t("statuses.confirmed"),
-    preparing: t("statuses.preparing"),
-    ready: t("statuses.ready"),
-    picked_up: t("statuses.picked_up"),
-    delivered: t("statuses.delivered"),
-    cancelled: t("statuses.cancelled"),
+    PENDING: t("statuses.PENDING"),
+    ASSIGNED: t("statuses.ASSIGNED"),
+    PICKED_UP: t("statuses.PICKED_UP"),
+    DELIVERED: t("statuses.DELIVERED"),
+    CANCELLED: t("statuses.CANCELLED"),
   };
 
   const changeFilter = (status: string) => {

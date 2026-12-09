@@ -127,12 +127,13 @@ export type UserProfile = {
 };
 
 export type DeliveryStatus =
-  | 'pending'
-  | 'assigned'
-  | 'picked_up'
-  | 'on_the_way'
-  | 'delivered'
-  | 'cancelled';
+  | 'PENDING'
+  | 'ASSIGNED'
+  | 'PICKED_UP'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export type DeliveryProgressStatus = 'PICKED_UP' | 'DELIVERED';
 
 export type Delivery = {
   id: string;
@@ -164,8 +165,8 @@ export type Order = {
   customer_id: string;
   restaurant_id: string;
   delivery_man_id: string | null;
-  status: string;
-  delivery_status: string;
+  status: DeliveryStatus;
+  delivery_status: DeliveryStatus | '';
   payment_method: string | null;
   payment_status: string;
   subtotal: number;
@@ -292,7 +293,7 @@ export async function getRestaurant(id: string): Promise<Restaurant> {
 
 export async function updateDeliveryStatus(
   id: string,
-  status: DeliveryStatus,
+  status: DeliveryProgressStatus,
 ): Promise<Delivery> {
   return apiRequest<Delivery>(`/api/deliveries/${id}/status`, {
     method: 'PATCH',

@@ -10,13 +10,13 @@ import { ApiError, listRestaurantOrders, setRestaurantOpen, type Order } from "@
 import { formatDateTime, formatPrice, isToday } from "@/lib/format";
 import OrderStatusBadge from "@/components/shared/OrderStatusBadge";
 
-const ACTIVE_STATUSES = ["pending", "confirmed", "preparing", "ready", "picked_up"];
+const ACTIVE_STATUSES = ["PENDING", "ASSIGNED", "PICKED_UP"];
 
 export default function DashboardPage() {
   const t = useTranslations("dashboard");
   const tc = useTranslations("common");
   const locale = useLocale();
-  const { selected, isLoading: isLoadingRestaurants, error: restaurantsError, refreshRestaurants } = useRestaurant();
+  const { restaurant, isLoading: isLoadingRestaurants, error: restaurantsError, refreshRestaurants } = useRestaurant();
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [totalOrders, setTotalOrders] = useState(0);
@@ -39,7 +39,7 @@ export default function DashboardPage() {
         let pageNumber = 1;
         let totalCount = 0;
         do {
-          const page = await listRestaurantOrders(undefined, pageNumber, 100, selected?.id);
+          const page = await listRestaurantOrders(undefined, pageNumber, 100, restaurant?.id);
           totalCount = page.total;
           all.push(...page.items);
           pageNumber += 1;
@@ -62,21 +62,21 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [t, tc, selected?.id]);
+  }, [t, tc, restaurant?.id]);
 
   const todayOrders = orders.filter((o) => isToday(o.created_at));
   const activeOrders = orders.filter((o) => ACTIVE_STATUSES.includes(o.status));
   const revenue = orders
-    .filter((o) => o.status === "delivered")
+    .filter((o) => o.status === "DELIVERED")
     .reduce((sum, o) => sum + o.total, 0);
   const recentOrders = orders.slice(0, 5);
 
   const handleToggleOpen = async () => {
-    if (!selected) return;
+    if (!restaurant) return;
     setIsTogglingOpen(true);
     setToggleError("");
     try {
-      await setRestaurantOpen(selected.id, !selected.is_open);
+      await setRestaurantOpen(restaurant.id, !restaurant.is_open);
       await refreshRestaurants();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
@@ -115,7 +115,7 @@ export default function DashboardPage() {
     );
   }
 
-  if (!selected) {
+  if (!restaurant) {
     return (
       <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-8 text-center dark:border-white/8">
         <MdStore size={40} className="mx-auto text-[var(--primary-color)]" />
@@ -137,18 +137,18 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-black text-[var(--foreground)] sm:text-3xl">{t("title")}</h1>
           <p className="mt-1 text-sm text-[var(--foreground)]/60">
-            {selected.name} — {t("subtitle")}
+            {restaurant.name} — {t("subtitle")}
           </p>
         </div>
         <div className="flex items-center gap-3">
           <span
             className={`rounded-full px-3 py-1.5 text-xs font-black ${
-              selected.is_open
+              restaurant.is_open
                 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                 : "bg-black/10 text-[var(--foreground)]/70"
             }`}
           >
-            {selected.is_open ? t("openNow") : t("closed")}
+            {restaurant.is_open ? t("openNow") : t("closed")}
           </span>
           <button
             type="button"
@@ -156,7 +156,7 @@ export default function DashboardPage() {
             disabled={isTogglingOpen}
             className="cursor-pointer rounded-full bg-[var(--primary-color)] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
           >
-            {selected.is_open ? t("closeRestaurant") : t("openRestaurant")}
+            {restaurant.is_open ? t("closeRestaurant") : t("openRestaurant")}
           </button>
         </div>
       </div>

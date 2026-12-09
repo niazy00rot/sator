@@ -52,7 +52,7 @@ const emptyProductForm = (categoryId: string): ProductFormState => ({
 export default function MenuPage() {
   const t = useTranslations("menu");
   const tc = useTranslations("common");
-  const { selected, isLoading: isLoadingRestaurants } = useRestaurant();
+  const { restaurant, isLoading: isLoadingRestaurants } = useRestaurant();
 
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -78,24 +78,24 @@ export default function MenuPage() {
   const [formError, setFormError] = useState("");
 
   const load = useCallback(async () => {
-    if (!selected) return;
+    if (!restaurant) return;
     try {
-      const menu = await getMenu(selected.id);
+      const menu = await getMenu(restaurant.id);
       setCategories(menu);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("loadError"));
     }
-  }, [selected, t]);
+  }, [restaurant, t]);
 
   useEffect(() => {
-    if (!selected) return;
+    if (!restaurant) return;
     let active = true;
 
     const fetchMenu = async () => {
       setIsLoading(true);
       setError("");
       try {
-        const menu = await getMenu(selected.id);
+        const menu = await getMenu(restaurant.id);
         if (active) setCategories(menu);
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : t("loadError"));
@@ -108,7 +108,7 @@ export default function MenuPage() {
     return () => {
       active = false;
     };
-  }, [selected, t]);
+  }, [restaurant, t]);
 
   const runMutation = async (fn: () => Promise<unknown>) => {
     setIsSaving(true);
@@ -125,9 +125,9 @@ export default function MenuPage() {
   };
 
   const handleAddCategory = () => {
-    if (!selected || !newCategoryName.trim()) return;
+    if (!restaurant || !newCategoryName.trim()) return;
     void runMutation(async () => {
-      await createMenuCategory(selected.id, {
+      await createMenuCategory(restaurant.id, {
         name: newCategoryName.trim(),
         description: newCategoryDescription.trim() || null,
       });
@@ -156,7 +156,7 @@ export default function MenuPage() {
   };
 
   const handleSaveProduct = () => {
-    if (!selected || !productForm) return;
+    if (!restaurant || !productForm) return;
     const price = Number.parseFloat(productForm.price);
     const preparation = productForm.preparationTime.trim()
       ? Number.parseInt(productForm.preparationTime, 10)
@@ -186,7 +186,7 @@ export default function MenuPage() {
           is_available: productForm.isAvailable,
         });
       } else {
-        await createProduct(selected.id, {
+        await createProduct(restaurant.id, {
           category_id: productForm.categoryId,
           name: productForm.name.trim(),
           description: productForm.description.trim() || null,
@@ -255,7 +255,7 @@ export default function MenuPage() {
     return <p className="text-sm font-bold text-[var(--foreground)]/60">{tc("loading")}</p>;
   }
 
-  if (!selected) {
+  if (!restaurant) {
     return (
       <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-8 text-center dark:border-white/8">
         <p className="text-sm text-[var(--foreground)]/60">{tc("noResults")}</p>
@@ -269,7 +269,7 @@ export default function MenuPage() {
         <div>
           <h1 className="text-2xl font-black text-[var(--foreground)] sm:text-3xl">{t("title")}</h1>
           <p className="mt-1 text-sm text-[var(--foreground)]/60">
-            {selected.name} — {t("subtitle")}
+            {restaurant.name} — {t("subtitle")}
           </p>
         </div>
         <button

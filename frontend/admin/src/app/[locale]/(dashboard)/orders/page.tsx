@@ -61,13 +61,11 @@ export default function OrdersPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const statusLabels: Record<string, string> = {
-    pending: t("statuses.pending"),
-    confirmed: t("statuses.confirmed"),
-    preparing: t("statuses.preparing"),
-    ready: t("statuses.ready"),
-    picked_up: t("statuses.picked_up"),
-    delivered: t("statuses.delivered"),
-    cancelled: t("statuses.cancelled"),
+    PENDING: t("statuses.PENDING"),
+    ASSIGNED: t("statuses.ASSIGNED"),
+    PICKED_UP: t("statuses.PICKED_UP"),
+    DELIVERED: t("statuses.DELIVERED"),
+    CANCELLED: t("statuses.CANCELLED"),
   };
 
   const changeFilter = (status: string) => {

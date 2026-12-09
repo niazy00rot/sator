@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-
 type AddCartItemRequest struct {
 	ProductID uuid.UUID `json:"product_id" binding:"required"`
 	Quantity  int       `json:"quantity" binding:"required,gt=0"`
@@ -19,7 +18,6 @@ type UpdateCartItemRequest struct {
 	Quantity *int    `json:"quantity" binding:"omitempty,gt=0"`
 	Note     *string `json:"note"`
 }
-
 
 type deliveryAddress struct {
 	DeliveryCity           string   `json:"delivery_city" binding:"required,max=100"`
@@ -32,13 +30,13 @@ type deliveryAddress struct {
 }
 
 type CheckoutRequest struct {
-	DeliveryCity           string   `json:"delivery_city" binding:"required,max=100"`
-	DeliveryAddress        string   `json:"delivery_address" binding:"omitempty,max=255"`
-	DeliveryArea           string   `json:"delivery_area" binding:"omitempty,max=100"`
-	DeliveryStreet         string   `json:"delivery_street" binding:"omitempty,max=255"`
-	DeliveryBuildingNumber *string  `json:"delivery_building_number" binding:"omitempty,max=30"`
-	DeliveryPhone          string   `json:"delivery_phone" binding:"required,max=20"`
-	Note                   *string  `json:"note"`
+	DeliveryCity           string  `json:"delivery_city" binding:"required,max=100"`
+	DeliveryAddress        string  `json:"delivery_address" binding:"omitempty,max=255"`
+	DeliveryArea           string  `json:"delivery_area" binding:"omitempty,max=100"`
+	DeliveryStreet         string  `json:"delivery_street" binding:"omitempty,max=255"`
+	DeliveryBuildingNumber *string `json:"delivery_building_number" binding:"omitempty,max=30"`
+	DeliveryPhone          string  `json:"delivery_phone" binding:"required,max=20"`
+	Note                   *string `json:"note"`
 }
 
 type CreateOrderItemRequest struct {
@@ -53,11 +51,6 @@ type CreateOrderRequest struct {
 	Note  *string                  `json:"note"`
 }
 
-type UpdateOrderStatusRequest struct {
-	Status       string  `json:"status" binding:"required,oneof=pending confirmed preparing ready picked_up delivered cancelled"`
-	CancelReason *string `json:"cancel_reason"`
-}
-
 type CancelOrderRequest struct {
 	Reason *string `json:"reason"`
 }
@@ -66,9 +59,8 @@ type AssignDeliveryRequest struct {
 	DeliveryManID uuid.UUID `json:"delivery_man_id" binding:"required"`
 }
 
-
 type UpdateDeliveryStatusRequest struct {
-	Status string `json:"status" binding:"required,oneof=assigned picked_up on_the_way delivered cancelled"`
+	Status string `json:"status" binding:"required,oneof=PENDING ASSIGNED PICKED_UP DELIVERED CANCELLED"`
 }
 
 type UpdateDeliveryLocationRequest struct {
@@ -81,7 +73,6 @@ type OrderListQuery struct {
 	Status       string `form:"status"`
 	RestaurantID string `form:"restaurant_id"`
 }
-
 
 type CartItemResponse struct {
 	ID          uuid.UUID `json:"id"`
@@ -133,7 +124,6 @@ func NewCartResponse(cart *models.Cart) CartResponse {
 	}
 	return res
 }
-
 
 type OrderItemResponse struct {
 	ID          uuid.UUID `json:"id"`
@@ -211,7 +201,6 @@ func NewOrderResponses(list []models.Order) []OrderResponse {
 	}
 	return out
 }
-
 
 type DeliveryResponse struct {
 	ID               uuid.UUID  `json:"id"`

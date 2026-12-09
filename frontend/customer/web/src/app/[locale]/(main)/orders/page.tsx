@@ -16,14 +16,26 @@ type OrderItem = {
   line_total: number;
 };
 
+type OrderStatus = "PENDING" | "ASSIGNED" | "PICKED_UP" | "DELIVERED" | "CANCELLED";
+
 type CustomerOrder = {
   id: string;
-  status: string;
-  delivery_status: string;
+  status: OrderStatus;
+  delivery_status: OrderStatus | "";
   total: number;
   created_at: string;
   items: OrderItem[];
 };
+
+function isOrderStatus(status: string): status is OrderStatus {
+  return (
+    status === "PENDING" ||
+    status === "ASSIGNED" ||
+    status === "PICKED_UP" ||
+    status === "DELIVERED" ||
+    status === "CANCELLED"
+  );
+}
 
 type OrdersPageResponse = {
   items: CustomerOrder[];
@@ -55,8 +67,10 @@ function isCustomerOrder(value: unknown): value is CustomerOrder {
     typeof value.id === "string" &&
     "status" in value &&
     typeof value.status === "string" &&
+    isOrderStatus(value.status) &&
     "delivery_status" in value &&
     typeof value.delivery_status === "string" &&
+    (value.delivery_status === "" || isOrderStatus(value.delivery_status)) &&
     "total" in value &&
     typeof value.total === "number" &&
     "created_at" in value &&
@@ -153,22 +167,19 @@ export default function OrdersPage() {
   }, [page, t]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const orderStatusLabels: Record<string, string> = {
-    pending: t("statusPending"),
-    confirmed: t("statusConfirmed"),
-    preparing: t("statusPreparing"),
-    ready: t("statusReady"),
-    picked_up: t("statusPickedUp"),
-    delivered: t("statusDelivered"),
-    cancelled: t("statusCancelled"),
+  const orderStatusLabels: Record<OrderStatus, string> = {
+    PENDING: t("statusPending"),
+    ASSIGNED: t("statusAssigned"),
+    PICKED_UP: t("statusPickedUp"),
+    DELIVERED: t("statusDelivered"),
+    CANCELLED: t("statusCancelled"),
   };
-  const deliveryStatusLabels: Record<string, string> = {
-    pending: t("deliveryPending"),
-    assigned: t("deliveryAssigned"),
-    picked_up: t("deliveryPickedUp"),
-    on_the_way: t("deliveryOnTheWay"),
-    delivered: t("deliveryDelivered"),
-    cancelled: t("deliveryCancelled"),
+  const deliveryStatusLabels: Record<OrderStatus, string> = {
+    PENDING: t("deliveryPending"),
+    ASSIGNED: t("deliveryAssigned"),
+    PICKED_UP: t("deliveryPickedUp"),
+    DELIVERED: t("deliveryDelivered"),
+    CANCELLED: t("deliveryCancelled"),
   };
 
   return (
@@ -235,7 +246,7 @@ export default function OrdersPage() {
                         {t("orderStatus")}
                       </p>
                       <p className="mt-1 text-sm font-bold text-[var(--foreground)]">
-                        {orderStatusLabels[order.status] ?? order.status}
+                        {orderStatusLabels[order.status]}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[var(--background)]/70 p-4">
@@ -243,8 +254,9 @@ export default function OrdersPage() {
                         {t("deliveryStatus")}
                       </p>
                       <p className="mt-1 text-sm font-bold text-[var(--foreground)]">
-                        {deliveryStatusLabels[order.delivery_status] ??
-                          order.delivery_status}
+                        {order.delivery_status
+                          ? deliveryStatusLabels[order.delivery_status]
+                          : ""}
                       </p>
                     </div>
                   </div>

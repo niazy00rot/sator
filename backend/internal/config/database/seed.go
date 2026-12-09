@@ -581,9 +581,7 @@ func seedRestaurants(
 	return nil
 }
 
-// seedOrders creates a few demo orders in every status so the order flow
-// (pending -> confirmed -> preparing -> ready -> picked_up -> delivered,
-// plus one cancelled order) can be tried end to end right after db-reset.
+// seedOrders creates demo orders across the supported order lifecycle.
 func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 	user := func(email string) (models.User, error) {
 		u, ok := userMap[email]
@@ -628,7 +626,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 	orders := []orderSeed{
 		{
 			customer: "customer1@sator.local", restaurant: "Pizza House",
-			status: "pending", deliveryStatus: "pending", hoursAgo: 1,
+			status: models.OrderStatusPending, deliveryStatus: models.DeliveryStatusPending, hoursAgo: 1,
 			items: []itemSeed{
 				{"Garden Margherita", 2},
 				{"Smoky Chicken", 1},
@@ -636,7 +634,8 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer2@sator.local", restaurant: "Burger Station",
-			status: "confirmed", deliveryStatus: "pending", hoursAgo: 3,
+			status: models.OrderStatusAssigned, deliveryStatus: models.DeliveryStatusAssigned,
+			driver: "driver3@sator.local", hoursAgo: 3,
 			items: []itemSeed{
 				{"Classic Stack", 1},
 				{"Crispy Chicken Burger", 1},
@@ -644,14 +643,15 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer1@sator.local", restaurant: "Italian Corner",
-			status: "preparing", deliveryStatus: "pending", hoursAgo: 5,
+			status: models.OrderStatusAssigned, deliveryStatus: models.DeliveryStatusAssigned,
+			driver: "driver2@sator.local", hoursAgo: 5,
 			items: []itemSeed{
 				{"Lemon Chicken Fettuccine", 2},
 			},
 		},
 		{
 			customer: "customer3@sator.local", restaurant: "Pizza House",
-			status: "ready", deliveryStatus: "assigned",
+			status: models.OrderStatusAssigned, deliveryStatus: models.DeliveryStatusAssigned,
 			driver: "driver1@sator.local", hoursAgo: 7,
 			items: []itemSeed{
 				{"Roasted Veggie", 1},
@@ -660,7 +660,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer2@sator.local", restaurant: "Burger Station",
-			status: "picked_up", deliveryStatus: "picked_up",
+			status: models.OrderStatusPickedUp, deliveryStatus: models.DeliveryStatusPickedUp,
 			driver: "driver1@sator.local", hoursAgo: 9,
 			items: []itemSeed{
 				{"Mushroom Swiss Burger", 2},
@@ -668,7 +668,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer1@sator.local", restaurant: "Grill Master",
-			status: "delivered", deliveryStatus: "delivered",
+			status: models.OrderStatusDelivered, deliveryStatus: models.DeliveryStatusDelivered,
 			driver: "driver2@sator.local", hoursAgo: 26,
 			items: []itemSeed{
 				{"Mixed Grill", 1},
@@ -676,7 +676,7 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 		},
 		{
 			customer: "customer3@sator.local", restaurant: "Ocean Basket",
-			status: "cancelled", deliveryStatus: "cancelled",
+			status: models.OrderStatusCancelled, deliveryStatus: models.DeliveryStatusCancelled,
 			cancelReason: "Changed my mind", hoursAgo: 30,
 			items: []itemSeed{
 				{"Lemon Herb Fish", 1},
@@ -772,10 +772,10 @@ func seedOrders(tx *gorm.DB, userMap map[string]models.User) error {
 			delivery.DeliveryManID = &driver.ID
 			assignedAt := createdAt.Add(30 * time.Minute)
 			delivery.AssignedAt = &assignedAt
-			if seed.deliveryStatus == "picked_up" {
+			if seed.deliveryStatus == models.DeliveryStatusPickedUp {
 				delivery.PickedUpAt = &assignedAt
 			}
-			if seed.deliveryStatus == "delivered" {
+			if seed.deliveryStatus == models.DeliveryStatusDelivered {
 				deliveredAt := createdAt.Add(50 * time.Minute)
 				delivery.PickedUpAt = &assignedAt
 				delivery.DeliveredAt = &deliveredAt

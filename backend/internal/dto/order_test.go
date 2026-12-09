@@ -8,15 +8,15 @@ import (
 
 func TestNewOrderResponseIncludesPendingDeliveryStatus(t *testing.T) {
 	order := &models.Order{
-		Status:   "pending",
-		Delivery: &models.Delivery{Status: "pending"},
+		Status:   models.OrderStatusPending,
+		Delivery: &models.Delivery{Status: models.DeliveryStatusPending},
 	}
 
 	response := NewOrderResponse(order)
-	if response.Status != "pending" {
-		t.Fatalf("order status = %q, want pending", response.Status)
+	if response.Status != models.OrderStatusPending {
+		t.Fatalf("order status = %q, want %s", response.Status, models.OrderStatusPending)
 	}
-	if response.DeliveryStatus != "pending" {
-		t.Fatalf("delivery status = %q, want pending", response.DeliveryStatus)
+	if response.DeliveryStatus != models.DeliveryStatusPending {
+		t.Fatalf("delivery status = %q, want %s", response.DeliveryStatus, models.DeliveryStatusPending)
 	}
 }

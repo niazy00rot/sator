@@ -6,17 +6,13 @@ import { listMyRestaurants, type Restaurant, type UserProfile } from "@/lib/api"
 
 type RestaurantContextValue = {
   user: UserProfile | null;
-  restaurants: Restaurant[];
-  selected: Restaurant | null;
-  selectRestaurant: (id: string) => void;
+  restaurant: Restaurant | null;
   refreshRestaurants: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
 };
 
 const RestaurantContext = createContext<RestaurantContextValue | null>(null);
-
-const SELECTED_KEY = "sator:selected-restaurant-id";
 
 export function RestaurantProvider({
   user,
@@ -25,85 +21,58 @@ export function RestaurantProvider({
   user: UserProfile;
   children: React.ReactNode;
 }) {
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const fetchRestaurant = useCallback(async () => {
+    const page = await listMyRestaurants(1, 1);
+    return page.items[0] ?? null;
+  }, []);
 
   const load = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const page = await listMyRestaurants(1, 100);
-      setRestaurants(page.items);
-      setSelectedId((current) => {
-        if (current && page.items.some((r) => r.id === current)) {
-          return current;
-        }
-        const stored =
-          typeof window !== "undefined" ? window.localStorage.getItem(SELECTED_KEY) : null;
-        if (stored && page.items.some((r) => r.id === stored)) {
-          return stored;
-        }
-        return page.items[0]?.id ?? null;
-      });
+      setRestaurant(await fetchRestaurant());
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Failed to load restaurants");
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [fetchRestaurant]);
 
   useEffect(() => {
     let active = true;
 
-    const fetchRestaurants = async () => {
-      setIsLoading(true);
-      setError(null);
+    const fetch = async () => {
       try {
-        const page = await listMyRestaurants(1, 100);
-        if (!active) return;
-        setRestaurants(page.items);
-        setSelectedId((current) => {
-          if (current && page.items.some((r) => r.id === current)) {
-            return current;
-          }
-          const stored =
-            typeof window !== "undefined" ? window.localStorage.getItem(SELECTED_KEY) : null;
-          if (stored && page.items.some((r) => r.id === stored)) {
-            return stored;
-          }
-          return page.items[0]?.id ?? null;
-        });
+        const nextRestaurant = await fetchRestaurant();
+        if (active) setRestaurant(nextRestaurant);
       } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : "Failed to load restaurants");
+        if (active) {
+          setError(caught instanceof Error ? caught.message : "Failed to load restaurants");
+        }
       } finally {
         if (active) setIsLoading(false);
       }
     };
 
-    void fetchRestaurants();
+    void fetch();
     return () => {
       active = false;
     };
-  }, []);
-
-  const selectRestaurant = useCallback((id: string) => {
-    setSelectedId(id);
-    window.localStorage.setItem(SELECTED_KEY, id);
-  }, []);
+  }, [fetchRestaurant]);
 
   const value = useMemo<RestaurantContextValue>(() => {
     return {
       user,
-      restaurants,
-      selected: restaurants.find((r) => r.id === selectedId) ?? null,
-      selectRestaurant,
+      restaurant,
       refreshRestaurants: load,
       isLoading,
       error,
     };
-  }, [user, restaurants, selectedId, selectRestaurant, load, isLoading, error]);
+  }, [user, restaurant, load, isLoading, error]);
 
   return <RestaurantContext.Provider value={value}>{children}</RestaurantContext.Provider>;
 }

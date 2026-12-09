@@ -34,7 +34,7 @@ func (r *OrderRepository) CreateOrder(ctx context.Context, order *models.Order, 
 				return err
 			}
 		}
-		delivery := &models.Delivery{OrderID: order.ID, Status: "pending"}
+		delivery := &models.Delivery{OrderID: order.ID, Status: models.DeliveryStatusPending}
 		if err := tx.Omit(clause.Associations).Create(delivery).Error; err != nil {
 			return err
 		}
@@ -55,7 +55,7 @@ func (r *OrderRepository) Checkout(ctx context.Context, cartID uuid.UUID, order 
 				return err
 			}
 		}
-		delivery := &models.Delivery{OrderID: order.ID, Status: "pending"}
+		delivery := &models.Delivery{OrderID: order.ID, Status: models.DeliveryStatusPending}
 		if err := tx.Omit(clause.Associations).Create(delivery).Error; err != nil {
 			return err
 		}

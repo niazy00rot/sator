@@ -38,6 +38,9 @@ func main() {
 	if err != nil {
 		log.Fatal("Failed to connect to the database: ", err)
 	}
+	if err := database.NormalizeOrderStatuses(db); err != nil {
+		log.Fatal("Failed to normalize order statuses: ", err)
+	}
 
 	userRepo := repository.NewUserRepo(db)
 	refreshTokenRepo := repository.NewRefreshTokenRepo(db)
@@ -96,7 +99,7 @@ func main() {
 	menuSvc := service.NewMenuService(restaurantRepo, menuRepo, uploader)
 	cartSvc := service.NewCartService(cartRepo, menuRepo, restaurantRepo, orderRepo)
 	orderSvc := service.NewOrderService(orderRepo, menuRepo, restaurantRepo)
-	deliverySvc := service.NewDeliveryService(orderRepo)
+	deliverySvc := service.NewDeliveryService(orderRepo, restaurantRepo)
 	driverSvc := service.NewDriverService(userRepo)
 
 	authCtrl := controller.NewAuthController(authSvc)
