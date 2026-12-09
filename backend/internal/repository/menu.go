@@ -23,7 +23,6 @@ type MenuRepository struct{ db *gorm.DB }
 
 func NewMenuRepository(db *gorm.DB) *MenuRepository { return &MenuRepository{db: db} }
 
-
 func (r *MenuRepository) CreateCategory(ctx context.Context, c *models.Category) error {
 	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Create(c).Error)
 }
@@ -36,13 +35,10 @@ func (r *MenuRepository) FindCategoryByID(ctx context.Context, id uuid.UUID) (*m
 	return &c, nil
 }
 
-func (r *MenuRepository) ListCategories(ctx context.Context, restaurantID uuid.UUID, onlyActive, withProducts bool) ([]models.Category, error) {
+func (r *MenuRepository) ListCategories(ctx context.Context, restaurantID uuid.UUID, onlyActive bool) ([]models.Category, error) {
 	q := r.db.WithContext(ctx).Where("restaurant_id = ?", restaurantID).Order("sort_order ASC, name ASC")
 	if onlyActive {
 		q = q.Where("is_active = ?", true)
-	}
-	if withProducts {
-		q = q.Preload("Products", func(db *gorm.DB) *gorm.DB { return db.Order("name ASC") })
 	}
 	var cats []models.Category
 	err := q.Find(&cats).Error
@@ -70,7 +66,6 @@ func (r *MenuRepository) CountProductsInCategory(ctx context.Context, categoryID
 	return n, translate(err)
 }
 
-
 func (r *MenuRepository) CreateProduct(ctx context.Context, p *models.Product) error {
 	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Create(p).Error)
 }
@@ -95,7 +90,9 @@ func (r *MenuRepository) ListProducts(ctx context.Context, restaurantID uuid.UUI
 		q = q.Where("name ILIKE ?", "%"+f.Query+"%")
 	}
 	if f.OnlyActiveCategories {
-		sub := r.db.Model(&models.Category{}).Select("id").Where("is_active = ?", true)
+		sub := r.db.Table("restaurant_category_links").
+			Select("restaurant_category_id").
+			Where("restaurant_id = ?", restaurantID)
 		q = q.Where("category_id IN (?)", sub)
 	}
 
@@ -106,6 +103,22 @@ func (r *MenuRepository) ListProducts(ctx context.Context, restaurantID uuid.UUI
 	var items []models.Product
 	err := q.Order("name ASC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, translate(err)
+}
+
+func (r *MenuRepository) ListMenuProducts(ctx context.Context, restaurantID uuid.UUID, onlyAvailable bool) ([]models.Product, error) {
+	q := r.db.WithContext(ctx).
+		Where("restaurant_id = ?", restaurantID).
+		Where("category_id IN (?)",
+			r.db.Table("restaurant_category_links").
+				Select("restaurant_category_id").
+				Where("restaurant_id = ?", restaurantID),
+		)
+	if onlyAvailable {
+		q = q.Where("is_available = ?", true)
+	}
+	var products []models.Product
+	err := q.Order("name ASC").Find(&products).Error
+	return products, translate(err)
 }
 
 func (r *MenuRepository) UpdateProduct(ctx context.Context, p *models.Product) error {

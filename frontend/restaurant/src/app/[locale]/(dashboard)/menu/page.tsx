@@ -15,14 +15,11 @@ import {
 import { useRestaurant } from "@/lib/restaurant-context";
 import {
   ApiError,
-  createMenuCategory,
   createProduct,
-  deleteMenuCategory,
   deleteProduct,
   deleteProductImage,
   getMenu,
   setProductAvailability,
-  updateMenuCategory,
   updateProduct,
   uploadProductImage,
   validateImageFile,
@@ -60,16 +57,6 @@ export default function MenuPage() {
   const [notice, setNotice] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  // Category forms
-  const [showAddCategory, setShowAddCategory] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState("");
-  const [newCategoryDescription, setNewCategoryDescription] = useState("");
-  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
-  const [editCategoryName, setEditCategoryName] = useState("");
-  const [editCategoryDescription, setEditCategoryDescription] = useState("");
-  const [deletingCategoryId, setDeletingCategoryId] = useState<string | null>(null);
-
-  // Product forms
   const [productForm, setProductForm] = useState<ProductFormState | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
@@ -124,46 +111,12 @@ export default function MenuPage() {
     }
   };
 
-  const handleAddCategory = () => {
-    if (!restaurant || !newCategoryName.trim()) return;
-    void runMutation(async () => {
-      await createMenuCategory(restaurant.id, {
-        name: newCategoryName.trim(),
-        description: newCategoryDescription.trim() || null,
-      });
-      setNewCategoryName("");
-      setNewCategoryDescription("");
-      setShowAddCategory(false);
-    });
-  };
-
-  const handleUpdateCategory = (id: string) => {
-    if (!editCategoryName.trim()) return;
-    void runMutation(async () => {
-      await updateMenuCategory(id, {
-        name: editCategoryName.trim(),
-        description: editCategoryDescription.trim() || null,
-      });
-      setEditingCategoryId(null);
-    });
-  };
-
-  const handleDeleteCategory = (id: string) => {
-    void runMutation(async () => {
-      await deleteMenuCategory(id);
-      setDeletingCategoryId(null);
-    });
-  };
-
   const handleSaveProduct = () => {
     if (!restaurant || !productForm) return;
     const price = Number.parseFloat(productForm.price);
     const preparation = productForm.preparationTime.trim()
       ? Number.parseInt(productForm.preparationTime, 10)
       : null;
-    // Don't fail silently: the Save button is enabled for prices like 0
-    // and for a bad preparation time, so an invalid form used to do
-    // nothing at all when clicked.
     if (
       !productForm.name.trim() ||
       Number.isNaN(price) ||
@@ -213,8 +166,6 @@ export default function MenuPage() {
 
   const handleImageUpload = async (product: Product, file: File | undefined) => {
     if (!file) return;
-    // Reject a bad file before uploading it: the backend only accepts
-    // JPEG/PNG/WebP up to 5 MB and would reject it after a full upload.
     const invalid = validateImageFile(file);
     if (invalid === "too_large") {
       setImageError(t("imageTooLarge"));
@@ -232,8 +183,6 @@ export default function MenuPage() {
       setNotice(t("imageUploaded"));
       await load();
     } catch (caught) {
-      // 503 means the backend has no Cloudinary config: say so plainly
-      // instead of showing the raw backend error string.
       if (caught instanceof ApiError && caught.status === 503) {
         setImageError(t("imageUploadNotConfigured"));
       } else {
@@ -274,11 +223,16 @@ export default function MenuPage() {
         </div>
         <button
           type="button"
-          onClick={() => setShowAddCategory((value) => !value)}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[var(--primary-color)] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)]"
+          disabled={categories.length === 0}
+          onClick={() => {
+            setProductForm(emptyProductForm(categories[0].id));
+            setEditingProduct(null);
+            setFormError("");
+          }}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[var(--primary-color)] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <MdAdd size={18} />
-          {t("addCategory")}
+          {t("addProduct")}
         </button>
       </div>
 
@@ -287,42 +241,6 @@ export default function MenuPage() {
       )}
       {imageError && (
         <p className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600">{imageError}</p>
-      )}
-
-      {showAddCategory && (
-        <div className="space-y-3 rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 dark:border-white/8">
-          <input
-            type="text"
-            value={newCategoryName}
-            onChange={(event) => setNewCategoryName(event.target.value)}
-            placeholder={t("categoryNamePlaceholder")}
-            className={inputClassName}
-          />
-          <input
-            type="text"
-            value={newCategoryDescription}
-            onChange={(event) => setNewCategoryDescription(event.target.value)}
-            placeholder={t("categoryDescriptionPlaceholder")}
-            className={inputClassName}
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={isSaving || !newCategoryName.trim()}
-              onClick={handleAddCategory}
-              className="cursor-pointer rounded-full bg-[var(--primary-color)] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
-            >
-              {tc("add")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAddCategory(false)}
-              className="cursor-pointer rounded-full border border-[var(--foreground)]/10 px-5 py-2.5 text-sm font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)]"
-            >
-              {tc("cancel")}
-            </button>
-          </div>
-        </div>
       )}
 
       {categories.length === 0 ? (
@@ -337,51 +255,12 @@ export default function MenuPage() {
               className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
-                {editingCategoryId === category.id ? (
-                  <div className="min-w-64 flex-1 space-y-3">
-                    <input
-                      type="text"
-                      value={editCategoryName}
-                      onChange={(event) => setEditCategoryName(event.target.value)}
-                      className={inputClassName}
-                    />
-                    <input
-                      type="text"
-                      value={editCategoryDescription}
-                      onChange={(event) => setEditCategoryDescription(event.target.value)}
-                      placeholder={t("categoryDescriptionPlaceholder")}
-                      className={inputClassName}
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={isSaving || !editCategoryName.trim()}
-                        onClick={() => handleUpdateCategory(category.id)}
-                        className="cursor-pointer rounded-full bg-[var(--primary-color)] px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
-                      >
-                        {tc("save")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingCategoryId(null)}
-                        className="cursor-pointer rounded-full border border-[var(--foreground)]/10 px-5 py-2 text-sm font-bold text-[var(--foreground)]"
-                      >
-                        {tc("cancel")}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-lg font-black text-[var(--foreground)]">{category.name}</h2>
-                    {category.description && (
-                      <p className="mt-1 text-sm text-[var(--foreground)]/60">{category.description}</p>
-                    )}
-                    <p className="mt-1 text-xs font-bold text-[var(--foreground)]/40">
-                      {(category.products ?? []).length} {t("products")}
-                      {!category.is_active ? ` · ${t("unavailable")}` : ""}
-                    </p>
-                  </div>
-                )}
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-lg font-black text-[var(--foreground)]">{category.name}</h2>
+                  <p className="mt-1 text-xs font-bold text-[var(--foreground)]/40">
+                    {(category.products ?? []).length} {t("products")}
+                  </p>
+                </div>
 
                 <div className="flex shrink-0 items-center gap-2">
                   <button
@@ -396,51 +275,8 @@ export default function MenuPage() {
                     <MdAdd size={16} />
                     {t("addProduct")}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingCategoryId(category.id);
-                      setEditCategoryName(category.name);
-                      setEditCategoryDescription(category.description ?? "");
-                    }}
-                    className="grid size-9 cursor-pointer place-items-center rounded-full border border-[var(--foreground)]/10 text-[var(--foreground)] transition-colors hover:bg-[var(--background)]"
-                    aria-label={t("editCategory")}
-                  >
-                    <MdEdit size={17} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeletingCategoryId(category.id)}
-                    className="grid size-9 cursor-pointer place-items-center rounded-full border border-red-500/30 text-red-600 transition-colors hover:bg-red-500/10"
-                    aria-label={t("deleteCategory")}
-                  >
-                    <MdDelete size={17} />
-                  </button>
                 </div>
               </div>
-
-              {deletingCategoryId === category.id && (
-                <div className="mt-4 rounded-2xl border border-red-500/30 bg-red-500/5 p-4">
-                  <p className="text-sm font-bold text-[var(--foreground)]">{t("confirmDeleteCategory")}</p>
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => handleDeleteCategory(category.id)}
-                      className="cursor-pointer rounded-full bg-red-500 px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-red-600 disabled:opacity-60"
-                    >
-                      {tc("delete")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingCategoryId(null)}
-                      className="cursor-pointer rounded-full border border-[var(--foreground)]/10 px-5 py-2 text-sm font-bold text-[var(--foreground)]"
-                    >
-                      {tc("cancel")}
-                    </button>
-                  </div>
-                </div>
-              )}
 
               <div className="mt-5 space-y-3">
                 {(category.products ?? []).length === 0 ? (
@@ -614,23 +450,6 @@ export default function MenuPage() {
             </div>
 
             <div className="mt-5 space-y-4">
-              <div>
-                <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
-                  {t("selectCategory")}
-                </label>
-                <select
-                  value={productForm.categoryId}
-                  onChange={(event) => setProductForm({ ...productForm, categoryId: event.target.value })}
-                  className={inputClassName}
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               <div>
                 <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
                   {t("productName")}

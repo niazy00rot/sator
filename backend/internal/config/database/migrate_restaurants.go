@@ -34,6 +34,9 @@ func EnsureRestaurantSchema(db *gorm.DB) error {
 		if err := ensureFixedRestaurantCategories(tx); err != nil {
 			return err
 		}
+		if err := migrateProductCategoriesToRestaurantCategories(tx); err != nil {
+			return err
+		}
 		for _, column := range []string{"is_open", "commission_rate", "status"} {
 			if tx.Migrator().HasColumn("restaurants", column) {
 				if err := tx.Migrator().DropColumn("restaurants", column); err != nil {
@@ -105,12 +108,70 @@ func ensureFixedRestaurantCategories(tx *gorm.DB) error {
 	return nil
 }
 
+func migrateProductCategoriesToRestaurantCategories(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&models.Product{}) {
+		return nil
+	}
+	if tx.Migrator().HasConstraint(&models.Product{}, "Category") {
+		if err := tx.Migrator().DropConstraint(&models.Product{}, "Category"); err != nil {
+			return fmt.Errorf("remove old product category constraint: %w", err)
+		}
+	}
+
+	if err := tx.Exec(`
+		UPDATE products AS product
+		SET category_id = assigned.restaurant_category_id
+		FROM (
+			SELECT DISTINCT ON (restaurant_id)
+				restaurant_id, restaurant_category_id
+			FROM restaurant_category_links
+			ORDER BY restaurant_id, restaurant_category_id
+		) AS assigned
+		WHERE assigned.restaurant_id = product.restaurant_id
+			AND NOT EXISTS (
+				SELECT 1
+				FROM restaurant_category_links AS link
+				WHERE link.restaurant_id = product.restaurant_id
+					AND link.restaurant_category_id = product.category_id
+			)
+	`).Error; err != nil {
+		return fmt.Errorf("assign existing products to restaurant categories: %w", err)
+	}
+
+	var unassigned int64
+	if err := tx.Unscoped().Model(&models.Product{}).
+		Where(`NOT EXISTS (
+			SELECT 1 FROM restaurant_category_links AS link
+			WHERE link.restaurant_id = products.restaurant_id
+				AND link.restaurant_category_id = products.category_id
+		)`).
+		Count(&unassigned).Error; err != nil {
+		return fmt.Errorf("check product restaurant categories: %w", err)
+	}
+	if unassigned > 0 {
+		return fmt.Errorf(
+			"cannot migrate %d product(s): their restaurant has no assigned restaurant category",
+			unassigned,
+		)
+	}
+
+	if !tx.Migrator().HasConstraint(&models.Product{}, "Category") {
+		if err := tx.Migrator().CreateConstraint(&models.Product{}, "Category"); err != nil {
+			return fmt.Errorf("add restaurant category constraint to products: %w", err)
+		}
+	}
+	return nil
+}
+
 func MigrateRestaurantSchema(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		if !tx.Migrator().HasTable(&models.Restaurant{}) {
 			return fmt.Errorf("restaurants table does not exist")
 		}
 		if err := ensureFixedRestaurantCategories(tx); err != nil {
+			return err
+		}
+		if err := migrateProductCategoriesToRestaurantCategories(tx); err != nil {
 			return err
 		}
 

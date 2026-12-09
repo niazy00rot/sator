@@ -129,7 +129,18 @@ func (r *RestaurantRepository) Update(ctx context.Context, rest *models.Restaura
 		if categoryIDs == nil {
 			return nil
 		}
-		return syncCategories(tx, rest, categoryIDs)
+		if err := syncCategories(tx, rest, categoryIDs); err != nil {
+			return err
+		}
+		if len(categoryIDs) == 0 {
+			return nil
+		}
+		assignedCategories := tx.Table("restaurant_category_links").
+			Select("restaurant_category_id").
+			Where("restaurant_id = ?", rest.ID)
+		return tx.Model(&models.Product{}).
+			Where("restaurant_id = ? AND category_id NOT IN (?)", rest.ID, assignedCategories).
+			Update("category_id", categoryIDs[0]).Error
 	}))
 }
 

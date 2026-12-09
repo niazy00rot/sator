@@ -73,41 +73,39 @@ func (s *MenuService) manageableRestaurant(ctx context.Context, id uuid.UUID, ac
 	return r, nil
 }
 
-func (s *MenuService) categoryBelongsTo(ctx context.Context, categoryID, restaurantID uuid.UUID) error {
-	c, err := s.menu.FindCategoryByID(ctx, categoryID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return fmt.Errorf("%w: category_id does not exist", ErrInvalidInput)
+func restaurantHasCategory(restaurant *models.Restaurant, categoryID uuid.UUID) bool {
+	for _, category := range restaurant.RestaurantCategories {
+		if category.ID == categoryID {
+			return true
 		}
-		return mapRepoErr(err)
 	}
-	if c.RestaurantID != restaurantID {
-		return fmt.Errorf("%w: category belongs to a different restaurant", ErrInvalidInput)
-	}
-	return nil
+	return false
 }
 
 func (s *MenuService) GetMenu(ctx context.Context, restaurantID uuid.UUID, actor *Actor) ([]models.Category, error) {
-	_, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)
+	restaurant, manage, err := s.visibleRestaurant(ctx, restaurantID, actor)
 	if err != nil {
 		return nil, err
 	}
-	cats, err := s.menu.ListCategories(ctx, restaurantID, !manage, true)
+	products, err := s.menu.ListMenuProducts(ctx, restaurantID, !manage)
 	if err != nil {
 		return nil, mapRepoErr(err)
 	}
-	if !manage {
-		for i := range cats {
-			kept := cats[i].Products[:0]
-			for _, p := range cats[i].Products {
-				if p.IsAvailable {
-					kept = append(kept, p)
-				}
-			}
-			cats[i].Products = kept
+	categories := make([]models.Category, 0, len(restaurant.RestaurantCategories))
+	for _, restaurantCategory := range restaurant.RestaurantCategories {
+		category := models.Category{
+			ID: restaurantCategory.ID, RestaurantID: restaurantID,
+			Name: restaurantCategory.Name, IsActive: true,
+			Products: make([]models.Product, 0),
 		}
+		for _, product := range products {
+			if product.CategoryID == restaurantCategory.ID {
+				category.Products = append(category.Products, product)
+			}
+		}
+		categories = append(categories, category)
 	}
-	return cats, nil
+	return categories, nil
 }
 
 func (s *MenuService) ListCategories(ctx context.Context, restaurantID uuid.UUID, actor *Actor) ([]models.Category, error) {
@@ -115,7 +113,7 @@ func (s *MenuService) ListCategories(ctx context.Context, restaurantID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	cats, err := s.menu.ListCategories(ctx, restaurantID, !manage, false)
+	cats, err := s.menu.ListCategories(ctx, restaurantID, !manage)
 	return cats, mapRepoErr(err)
 }
 
@@ -226,16 +224,12 @@ func (s *MenuService) GetProduct(ctx context.Context, id uuid.UUID, actor *Actor
 	if err != nil {
 		return nil, mapRepoErr(err)
 	}
-	_, manage, err := s.visibleRestaurant(ctx, p.RestaurantID, actor)
+	restaurant, manage, err := s.visibleRestaurant(ctx, p.RestaurantID, actor)
 	if err != nil {
 		return nil, err
 	}
 	if !manage {
-		if !p.IsAvailable {
-			return nil, ErrNotFound
-		}
-		c, err := s.menu.FindCategoryByID(ctx, p.CategoryID)
-		if err != nil || !c.IsActive {
+		if !p.IsAvailable || !restaurantHasCategory(restaurant, p.CategoryID) {
 			return nil, ErrNotFound
 		}
 	}
@@ -243,15 +237,16 @@ func (s *MenuService) GetProduct(ctx context.Context, id uuid.UUID, actor *Actor
 }
 
 func (s *MenuService) CreateProduct(ctx context.Context, restaurantID uuid.UUID, actor Actor, req dto.CreateProductRequest) (*models.Product, error) {
-	if _, err := s.manageableRestaurant(ctx, restaurantID, actor); err != nil {
+	restaurant, err := s.manageableRestaurant(ctx, restaurantID, actor)
+	if err != nil {
 		return nil, err
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: name is required", ErrInvalidInput)
 	}
-	if err := s.categoryBelongsTo(ctx, req.CategoryID, restaurantID); err != nil {
-		return nil, err
+	if !restaurantHasCategory(restaurant, req.CategoryID) {
+		return nil, fmt.Errorf("%w: category_id must be assigned to this restaurant", ErrInvalidInput)
 	}
 	p := &models.Product{
 		RestaurantID: restaurantID, CategoryID: req.CategoryID, Name: name,
@@ -275,12 +270,13 @@ func (s *MenuService) UpdateProduct(ctx context.Context, id uuid.UUID, actor Act
 	if err != nil {
 		return nil, mapRepoErr(err)
 	}
-	if _, err := s.manageableRestaurant(ctx, p.RestaurantID, actor); err != nil {
+	restaurant, err := s.manageableRestaurant(ctx, p.RestaurantID, actor)
+	if err != nil {
 		return nil, err
 	}
 	if req.CategoryID != nil {
-		if err := s.categoryBelongsTo(ctx, *req.CategoryID, p.RestaurantID); err != nil {
-			return nil, err
+		if !restaurantHasCategory(restaurant, *req.CategoryID) {
+			return nil, fmt.Errorf("%w: category_id must be assigned to this restaurant", ErrInvalidInput)
 		}
 		p.CategoryID = *req.CategoryID
 	}

@@ -526,41 +526,25 @@ func seedRestaurants(
 			categories = append(categories, category)
 		}
 
-		if len(categories) > 0 {
-			if err := tx.Model(&restaurant).
-				Association("RestaurantCategories").
-				Append(&categories); err != nil {
-				return fmt.Errorf(
-					"attach categories to restaurant %s: %w",
-					seed.Name,
-					err,
-				)
-			}
+		if len(categories) == 0 {
+			return fmt.Errorf("restaurant %s must have at least one restaurant category", seed.Name)
+		}
+		if err := tx.Model(&restaurant).
+			Association("RestaurantCategories").
+			Append(&categories); err != nil {
+			return fmt.Errorf(
+				"attach categories to restaurant %s: %w",
+				seed.Name,
+				err,
+			)
 		}
 
-		for categoryIndex, menuSeed := range seed.Menu {
-			categoryDescription := menuSeed.Description
-			menuCategory := models.Category{
-				RestaurantID: restaurant.ID,
-				Name:         menuSeed.Name,
-				Description:  &categoryDescription,
-				SortOrder:    categoryIndex,
-				IsActive:     true,
-			}
-			if err := tx.Create(&menuCategory).Error; err != nil {
-				return fmt.Errorf(
-					"create menu category %s for %s: %w",
-					menuSeed.Name,
-					seed.Name,
-					err,
-				)
-			}
-
+		for _, menuSeed := range seed.Menu {
 			for _, productSeed := range menuSeed.Products {
 				productDescription := productSeed.Description
 				product := models.Product{
 					RestaurantID:           restaurant.ID,
-					CategoryID:             menuCategory.ID,
+					CategoryID:             categories[0].ID,
 					Name:                   productSeed.Name,
 					Description:            &productDescription,
 					Price:                  productSeed.Price,

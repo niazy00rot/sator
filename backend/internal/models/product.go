@@ -1,4 +1,3 @@
-
 package models
 
 import (
@@ -8,14 +7,13 @@ import (
 	"gorm.io/gorm"
 )
 
-
 type Product struct {
 	ID           uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	RestaurantID uuid.UUID `gorm:"type:uuid;not null;index" json:"restaurant_id"`
 	CategoryID   uuid.UUID `gorm:"type:uuid;not null;index" json:"category_id"`
 
-	Restaurant Restaurant `gorm:"foreignKey:RestaurantID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
-	Category   Category   `gorm:"foreignKey:CategoryID;references:ID;constraint:OnDelete:RESTRICT" json:"category"`
+	Restaurant Restaurant         `gorm:"foreignKey:RestaurantID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+	Category   RestaurantCategory `gorm:"foreignKey:CategoryID;references:ID;constraint:OnDelete:RESTRICT" json:"category"`
 
 	Name                   string  `gorm:"type:varchar(150);not null" json:"name"`
 	Description            *string `gorm:"type:text" json:"description"`
