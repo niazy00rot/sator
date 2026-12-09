@@ -2,6 +2,7 @@ package database
 
 import (
 	"fmt"
+	"strings"
 
 	"sator.local/backend/internal/models"
 
@@ -41,6 +42,9 @@ func EnsureRestaurantSchema(db *gorm.DB) error {
 		if err := ensureRestaurantLocationColumn(tx); err != nil {
 			return err
 		}
+		if err := ensureUserPhoneIndex(tx); err != nil {
+			return err
+		}
 		if err := ensureFixedRestaurantCategories(tx); err != nil {
 			return err
 		}
@@ -58,9 +62,42 @@ func EnsureRestaurantSchema(db *gorm.DB) error {
 	})
 }
 
+func ensureUserPhoneIndex(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&models.User{}) {
+		return nil
+	}
+
+	var indexDefinition string
+	if err := tx.Raw(`
+		SELECT indexdef
+		FROM pg_indexes
+		WHERE schemaname = current_schema()
+			AND tablename = 'users'
+			AND indexname = 'idx_users_phone'
+	`).Scan(&indexDefinition).Error; err != nil {
+		return fmt.Errorf("inspect user phone index: %w", err)
+	}
+	indexDefinition = strings.ToLower(indexDefinition)
+	if strings.Contains(indexDefinition, "where") && strings.Contains(indexDefinition, "''") {
+		return nil
+	}
+	if indexDefinition != "" {
+		if err := tx.Migrator().DropIndex(&models.User{}, "idx_users_phone"); err != nil {
+			return fmt.Errorf("replace user phone index: %w", err)
+		}
+	}
+	if err := tx.Migrator().CreateIndex(&models.User{}, "Phone"); err != nil {
+		return fmt.Errorf("create optional user phone index: %w", err)
+	}
+	return nil
+}
+
 func ensureRestaurantLocationColumn(tx *gorm.DB) error {
 	if !tx.Migrator().HasTable(&models.Restaurant{}) {
 		return fmt.Errorf("restaurants table does not exist")
+	}
+	if err := ensureUserPhoneIndex(tx); err != nil {
+		return err
 	}
 	if !tx.Migrator().HasColumn(&models.Restaurant{}, "Location") {
 		if err := tx.Migrator().AddColumn(&models.Restaurant{}, "Location"); err != nil {

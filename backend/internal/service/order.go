@@ -42,6 +42,10 @@ func isOrderTransitionAllowed(from, to string) bool {
 	return false
 }
 
+func isDeliveryProgressStatus(status string) bool {
+	return status == OrderStatusPickedUp || status == OrderStatusDelivered
+}
+
 func validateOrderStatusFilter(status string) error {
 	switch status {
 	case "", OrderStatusPending, OrderStatusAssigned, OrderStatusPickedUp, OrderStatusDelivered, OrderStatusCancelled:
@@ -229,48 +233,6 @@ func (s *OrderService) Cancel(ctx context.Context, id uuid.UUID, actor Actor, re
 	o.CancelledAt = &now
 	o.CancelReason = req.Reason
 	if err := s.orders.UpdateOrder(ctx, o); err != nil {
-		return nil, mapRepoErr(err)
-	}
-	return s.get(ctx, id)
-}
-
-func (s *OrderService) AssignDelivery(ctx context.Context, id uuid.UUID, actor Actor, req dto.AssignDeliveryRequest) (*models.Order, error) {
-	o, err := s.get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	ownsRestaurant, err := s.ownsPrimaryRestaurant(ctx, actor.UserID, o.RestaurantID)
-	if err != nil {
-		return nil, err
-	}
-	if !actor.IsAdmin && !ownsRestaurant {
-		return nil, ErrForbidden
-	}
-	canAssign := isOrderTransitionAllowed(o.Status, OrderStatusAssigned) ||
-		(o.Status == OrderStatusAssigned && o.DeliveryManID == nil)
-	if !canAssign || o.DeliveryManID != nil {
-		return nil, fmt.Errorf("%w: only an unassigned order can be assigned a delivery man (current status: %s)", ErrConflict, o.Status)
-	}
-	if o.Delivery == nil {
-		return nil, fmt.Errorf("%w: order has no delivery record", ErrInvalidInput)
-	}
-	driver, err := s.orders.FindUserWithRole(ctx, req.DeliveryManID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, fmt.Errorf("%w: delivery man does not exist", ErrInvalidInput)
-		}
-		return nil, mapRepoErr(err)
-	}
-	if driver.Role.Name != "delivery_man" {
-		return nil, fmt.Errorf("%w: user is not a delivery man", ErrInvalidInput)
-	}
-	now := time.Now()
-	delivery := *o.Delivery
-	delivery.DeliveryManID = &driver.ID
-	delivery.AssignedAt = &now
-	o.DeliveryManID = &driver.ID
-	o.Status = OrderStatusAssigned
-	if err := s.orders.UpdateOrderWithDelivery(ctx, o, &delivery); err != nil {
 		return nil, mapRepoErr(err)
 	}
 	return s.get(ctx, id)

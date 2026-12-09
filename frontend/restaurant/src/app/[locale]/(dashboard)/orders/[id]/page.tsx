@@ -6,12 +6,9 @@ import { MdArrowBack } from "react-icons/md";
 
 import { Link, useRouter } from "@/i18n/navigation";
 import {
-  assignDelivery,
   cancelOrder,
   canRestaurantCancel,
   getOrder,
-  listDrivers,
-  type Driver,
   type Order,
 } from "@/lib/api";
 import { formatDateTime, formatPrice } from "@/lib/format";
@@ -31,32 +28,6 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
   const [isActing, setIsActing] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
-  const [showAssign, setShowAssign] = useState(false);
-  const [deliveryManId, setDeliveryManId] = useState("");
-  const [drivers, setDrivers] = useState<Driver[]>([]);
-  const [driversLoading, setDriversLoading] = useState(false);
-  const [driversError, setDriversError] = useState("");
-
-  useEffect(() => {
-    if (!showAssign) return;
-    let active = true;
-    const fetchDrivers = async () => {
-      setDriversLoading(true);
-      setDriversError("");
-      try {
-        const result = await listDrivers();
-        if (active) setDrivers(result.items);
-      } catch (caught) {
-        if (active) setDriversError(caught instanceof Error ? caught.message : t("driversLoadError"));
-      } finally {
-        if (active) setDriversLoading(false);
-      }
-    };
-    void fetchDrivers();
-    return () => {
-      active = false;
-    };
-  }, [showAssign, t]);
 
   useEffect(() => {
     let active = true;
@@ -98,7 +69,6 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
       const updated = await fn();
       setOrder(updated);
       setShowCancel(false);
-      setShowAssign(false);
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : tc("loadError"));
     } finally {
@@ -109,11 +79,6 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
   const handleCancel = () => {
     if (!order) return;
     void runAction(() => cancelOrder(order.id, cancelReason.trim() || undefined));
-  };
-
-  const handleAssign = () => {
-    if (!order || !deliveryManId) return;
-    void runAction(() => assignDelivery(order.id, deliveryManId));
   };
 
   if (isLoading) {
@@ -135,7 +100,6 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
     );
   }
 
-  const canAssign = (order.status === "PENDING" || order.status === "ASSIGNED") && !order.delivery_man_id;
   const canCancel = canRestaurantCancel(order.status);
 
   return (
@@ -243,72 +207,11 @@ export default function OrderDetailPage({ params }: PageProps<"/[locale]/orders/
           <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
             <h2 className="text-lg font-black text-[var(--foreground)]">{t("actions")}</h2>
 
-            {!canAssign && !canCancel && (
+            {!canCancel && (
               <p className="mt-3 text-sm text-[var(--foreground)]/60">{t("noActions")}</p>
             )}
 
             <div className="mt-4 space-y-3">
-              {canAssign && (
-                <>
-                  {!showAssign ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowAssign(true)}
-                      className="w-full cursor-pointer rounded-full border-2 border-[var(--primary-color)] py-3 text-sm font-black text-[var(--primary-color)] transition-colors hover:bg-[var(--primary-color)]/10"
-                    >
-                      {t("assignDelivery")}
-                    </button>
-                  ) : (
-                    <div className="space-y-3 rounded-2xl border border-black/5 bg-[var(--background)] p-4 dark:border-white/8">
-                      <p className="text-xs leading-6 text-[var(--foreground)]/60">
-                        {t("assignDeliveryDescription")}
-                      </p>
-                      {driversLoading ? (
-                        <p className="text-sm font-bold text-[var(--foreground)]/60">{tc("loading")}</p>
-                      ) : driversError ? (
-                        <p className="text-sm font-bold text-red-600">{driversError}</p>
-                      ) : drivers.length === 0 ? (
-                        <p className="text-sm font-bold text-[var(--foreground)]/60">{t("noDrivers")}</p>
-                      ) : (
-                        <select
-                          value={deliveryManId}
-                          onChange={(event) => setDeliveryManId(event.target.value)}
-                          className="w-full cursor-pointer rounded-2xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary-color)]"
-                        >
-                          <option value="">{t("selectDriver")}</option>
-                          {drivers.map((driver) => (
-                            <option key={driver.id} value={driver.id}>
-                              {driver.name} — {driver.phone}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={isActing || !deliveryManId}
-                          onClick={handleAssign}
-                          className="flex-1 cursor-pointer rounded-full bg-[var(--primary-color)] py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
-                        >
-                          {t("assign")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowAssign(false)}
-                          className="flex-1 cursor-pointer rounded-full border border-[var(--foreground)]/10 py-2.5 text-sm font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)]"
-                        >
-                          {tc("cancel")}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {order.status === "ASSIGNED" && order.delivery_man_id && (
-                <p className="mt-3 text-sm text-[var(--foreground)]/60">{t("deliveryAssigned")}</p>
-              )}
-
               {canCancel && (
                 <>
                   {!showCancel ? (

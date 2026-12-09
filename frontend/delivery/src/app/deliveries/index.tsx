@@ -25,6 +25,8 @@ import {
   getErrorMessage,
   getErrorStatus,
   getOrdersForDeliveries,
+  claimOrder,
+  listAllAvailableOrders,
   listAssignedDeliveries,
   requireDeliveryDriver,
   type Delivery,
@@ -39,7 +41,6 @@ type Filter = 'all' | OrderStatus;
 
 const FILTER_KEYS: { key: Filter; labelKey: TranslationKey }[] = [
   { key: 'all', labelKey: 'deliveries.filterAll' },
-  { key: 'PENDING', labelKey: 'status.pending' },
   { key: 'ASSIGNED', labelKey: 'status.assigned' },
   { key: 'PICKED_UP', labelKey: 'status.pickedUp' },
   { key: 'DELIVERED', labelKey: 'status.delivered' },
@@ -52,6 +53,8 @@ export default function DeliveriesScreen() {
   const [me, setMe] = useState<UserProfile | null>(null);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [orders, setOrders] = useState<Map<string, Order>>(new Map());
+  const [availableOrders, setAvailableOrders] = useState<Order[]>([]);
+  const [claimingOrderId, setClaimingOrderId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -64,9 +67,13 @@ export default function DeliveriesScreen() {
       const profile = await requireDeliveryDriver();
       if (!profile) return;
       setMe(profile);
-      const page = await listAssignedDeliveries(1, 50);
-      setDeliveries(page.items);
-      setOrders(await getOrdersForDeliveries(page.items));
+      const [available, assignedPage] = await Promise.all([
+        listAllAvailableOrders(),
+        listAssignedDeliveries(1, 50),
+      ]);
+      setAvailableOrders(available);
+      setDeliveries(assignedPage.items);
+      setOrders(await getOrdersForDeliveries(assignedPage.items));
     } catch (caughtError) {
       if (getErrorStatus(caughtError) === 401) {
         router.replace('/login');
@@ -88,6 +95,19 @@ export default function DeliveriesScreen() {
   const onRefresh = () => {
     setRefreshing(true);
     void load(false);
+  };
+
+  const onClaimOrder = async (orderId: string) => {
+    setClaimingOrderId(orderId);
+    setError('');
+    try {
+      await claimOrder(orderId);
+      await load(false);
+    } catch (caughtError) {
+      setError(getErrorMessage(caughtError, t('deliveries.claimFailed')));
+    } finally {
+      setClaimingOrderId(null);
+    }
   };
 
   const visible = filter === 'all'
@@ -135,6 +155,91 @@ export default function DeliveriesScreen() {
     );
   };
 
+  const renderAvailableOrder = (order: Order) => (
+    <Card key={order.id}>
+      <View style={styles.cardHead}>
+        <StatusBadge status={order.status} />
+        <Text style={[styles.cardDate, { color: theme.textSecondary }]}>
+          {formatDateTime(order.created_at, language)}
+        </Text>
+      </View>
+      <Text style={[styles.cardTitle, { color: theme.text }]}>
+        {t('common.orderNumber', { id: order.id.slice(0, 8) })}
+      </Text>
+      <Text style={[styles.cardLine, { color: theme.textSecondary }]}>
+        {order.restaurant_name}
+      </Text>
+      <Text style={[styles.cardLine, { color: theme.textSecondary }]}>
+        {order.delivery_city}{t('common.listSeparator')}{order.delivery_area}
+        {t('common.listSeparator')}{order.delivery_street}
+      </Text>
+      <Text style={[styles.cardTotal, { color: theme.text }]}>
+        {t('deliveries.totalLabel', {
+          total: formatPrice(order.total, language),
+        })}
+      </Text>
+      <TouchableOpacity
+        accessibilityRole="button"
+        disabled={claimingOrderId !== null}
+        onPress={() => void onClaimOrder(order.id)}
+        style={[
+          styles.claimButton,
+          { backgroundColor: Brand.primary, opacity: claimingOrderId ? 0.65 : 1 },
+        ]}>
+        <Text style={[styles.claimButtonText, { color: Brand.white }]}>
+          {claimingOrderId === order.id
+            ? t('deliveries.claiming')
+            : t('deliveries.claim')}
+        </Text>
+      </TouchableOpacity>
+    </Card>
+  );
+
+  const listHeader = (
+    <View>
+      <Text style={[styles.sectionTitle, { color: theme.text }]}>
+        {t('deliveries.availableTitle')}
+      </Text>
+      {availableOrders.length > 0 ? (
+        availableOrders.map(renderAvailableOrder)
+      ) : (
+        <Text style={[styles.emptyAvailable, { color: theme.textSecondary }]}>
+          {t('deliveries.availableEmpty')}
+        </Text>
+      )}
+      <Text style={[styles.sectionTitle, styles.myDeliveriesTitle, { color: theme.text }]}>
+        {t('deliveries.myDeliveries')}
+      </Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filters}>
+        {FILTER_KEYS.map((item) => {
+          const active = filter === item.key;
+          return (
+            <TouchableOpacity
+              key={item.key}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? Brand.primary : theme.backgroundElement,
+                },
+              ]}
+              onPress={() => setFilter(item.key)}>
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: active ? Brand.white : theme.text },
+                ]}>
+                {t(item.labelKey)}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+
   return (
     <Screen>
       <View style={styles.header}>
@@ -159,35 +264,6 @@ export default function DeliveriesScreen() {
         </Link>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filters}
-        style={styles.filtersScroll}>
-        {FILTER_KEYS.map((item) => {
-          const active = filter === item.key;
-          return (
-            <TouchableOpacity
-              key={item.key}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: active ? Brand.primary : theme.backgroundElement,
-                },
-              ]}
-              onPress={() => setFilter(item.key)}>
-              <Text
-                style={[
-                  styles.chipText,
-                  { color: active ? Brand.white : theme.text },
-                ]}>
-                {t(item.labelKey)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-
       {loading ? (
         <LoadingView label={t('common.loadingDeliveries')} />
       ) : (
@@ -195,6 +271,7 @@ export default function DeliveriesScreen() {
           data={visible}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
+          ListHeaderComponent={listHeader}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -202,14 +279,18 @@ export default function DeliveriesScreen() {
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                {error ? '' : t('deliveries.empty')}
+                {error
+                  ? ''
+                  : availableOrders.length > 0
+                    ? t('deliveries.emptyAssigned')
+                    : t('deliveries.empty')}
               </Text>
               {error ? <ErrorMessage message={error} /> : null}
             </View>
           }
         />
       )}
-      {!loading && error && deliveries.length > 0 ? (
+      {!loading && error && (deliveries.length > 0 || availableOrders.length > 0) ? (
         <ErrorMessage message={error} />
       ) : null}
     </Screen>
@@ -234,8 +315,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   profileButtonText: { fontSize: 14, fontWeight: '700' },
-  filtersScroll: { flexGrow: 0, marginTop: 8 },
   filters: { paddingHorizontal: 16, gap: 8 },
+  sectionTitle: { fontSize: 18, fontWeight: '900', marginTop: 16, textAlign: 'start' },
+  myDeliveriesTitle: { marginBottom: 8 },
+  emptyAvailable: { fontSize: 14, marginTop: 10, textAlign: 'start' },
   chip: { borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16 },
   chipText: { fontSize: 14, fontWeight: '700' },
   list: { paddingHorizontal: 16, paddingBottom: 24 },
@@ -248,6 +331,8 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 18, fontWeight: '800', marginTop: 8, textAlign: 'start' },
   cardLine: { fontSize: 14, marginTop: 4, textAlign: 'start', lineHeight: 20 },
   cardTotal: { fontSize: 16, fontWeight: '800', marginTop: 8, textAlign: 'start' },
+  claimButton: { alignItems: 'center', borderRadius: 24, marginTop: 14, paddingVertical: 11 },
+  claimButtonText: { fontSize: 14, fontWeight: '800' },
   empty: { alignItems: 'center', padding: 24 },
   emptyText: { fontSize: 15, textAlign: 'center' },
 });

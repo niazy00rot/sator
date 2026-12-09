@@ -27,10 +27,6 @@ func RegisterOrderRoutes(api *gin.RouterGroup, h *controller.OrderController, au
 		service.PermOrderUpdateRestaurant,
 		service.PermAdminOrderUpdate,
 	)
-	assignDelivery := middleware.RequireAnyPermission(authz,
-		service.PermOrderUpdateRestaurant,
-		service.PermAdminDeliveryManage,
-	)
 
 	priv := api.Group("", middleware.Authenticate(loadUser, middleware.RoleCustomer))
 	{
@@ -63,8 +59,4 @@ func RegisterOrderRoutes(api *gin.RouterGroup, h *controller.OrderController, au
 		cancel.POST("/orders/:id/cancel", cancelOrder, h.Cancel)
 	}
 
-	assign := api.Group("", middleware.Authenticate(loadUser, middleware.RoleRestaurant, middleware.RoleAdmin))
-	{
-		assign.POST("/orders/:id/assign-delivery", assignDelivery, h.AssignDelivery)
-	}
 }

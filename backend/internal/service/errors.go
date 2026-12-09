@@ -37,6 +37,8 @@ func mapRepoErr(err error) error {
 		return fmt.Errorf("%w: a restaurant account can only have one restaurant", ErrConflict)
 	case errors.Is(err, repository.ErrDuplicate):
 		return fmt.Errorf("%w: a record with the same unique value already exists", ErrConflict)
+	case errors.Is(err, repository.ErrOrderNotClaimable):
+		return fmt.Errorf("%w: order is no longer available to claim", ErrConflict)
 	case errors.Is(err, repository.ErrInUse):
 		return fmt.Errorf("%w: a related record does not exist, or the record is still referenced by other data", ErrConflict)
 	}

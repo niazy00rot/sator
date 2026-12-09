@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"sator.local/backend/internal/models"
 
@@ -164,6 +165,44 @@ func (r *OrderRepository) ListAssignedDeliveries(ctx context.Context, deliveryMa
 	var items []models.Delivery
 	err := q.Preload("Order").Order("created_at DESC").Offset(offset).Limit(limit).Find(&items).Error
 	return items, total, translate(err)
+}
+
+func (r *OrderRepository) ListAvailableOrders(ctx context.Context, offset, limit int) ([]models.Order, int64, error) {
+	q := r.db.WithContext(ctx).Model(&models.Order{}).
+		Where("status = ? AND delivery_man_id IS NULL", models.OrderStatusPending)
+	var total int64
+	if err := q.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, translate(err)
+	}
+	var items []models.Order
+	err := q.Preload("Items").Preload("Restaurant").
+		Order("created_at ASC").Offset(offset).Limit(limit).Find(&items).Error
+	return items, total, translate(err)
+}
+
+func (r *OrderRepository) ClaimOrder(ctx context.Context, id, deliveryManID uuid.UUID, assignedAt time.Time) error {
+	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&models.Order{}).
+			Where("id = ? AND status = ? AND delivery_man_id IS NULL", id, models.OrderStatusPending).
+			Updates(map[string]any{
+				"delivery_man_id": deliveryManID,
+				"status":          models.OrderStatusAssigned,
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrOrderNotClaimable
+		}
+
+		var delivery models.Delivery
+		if err := tx.First(&delivery, "order_id = ?", id).Error; err != nil {
+			return err
+		}
+		delivery.DeliveryManID = &deliveryManID
+		delivery.AssignedAt = &assignedAt
+		return tx.Omit(clause.Associations).Save(&delivery).Error
+	}))
 }
 
 func (r *OrderRepository) FindUserWithRole(ctx context.Context, id uuid.UUID) (*models.User, error) {

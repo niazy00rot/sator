@@ -55,12 +55,8 @@ type CancelOrderRequest struct {
 	Reason *string `json:"reason"`
 }
 
-type AssignDeliveryRequest struct {
-	DeliveryManID uuid.UUID `json:"delivery_man_id" binding:"required"`
-}
-
 type UpdateOrderProgressRequest struct {
-	Status string `json:"status" binding:"required,oneof=PICKED_UP DELIVERED CANCELLED"`
+	Status string `json:"status" binding:"required,oneof=PICKED_UP DELIVERED"`
 }
 
 type UpdateDeliveryLocationRequest struct {
@@ -140,6 +136,7 @@ type OrderResponse struct {
 	ID                     uuid.UUID           `json:"id"`
 	CustomerID             uuid.UUID           `json:"customer_id"`
 	RestaurantID           uuid.UUID           `json:"restaurant_id"`
+	RestaurantName         string              `json:"restaurant_name"`
 	DeliveryManID          *uuid.UUID          `json:"delivery_man_id"`
 	Status                 string              `json:"status"`
 	PaymentMethod          *string             `json:"payment_method"`
@@ -173,7 +170,8 @@ func NewOrderItemResponse(item *models.OrderItem) OrderItemResponse {
 func NewOrderResponse(o *models.Order) OrderResponse {
 	res := OrderResponse{
 		ID: o.ID, CustomerID: o.CustomerID, RestaurantID: o.RestaurantID,
-		DeliveryManID: o.DeliveryManID, Status: o.Status,
+		RestaurantName: o.Restaurant.Name,
+		DeliveryManID:  o.DeliveryManID, Status: o.Status,
 		PaymentMethod: o.PaymentMethod, PaymentStatus: o.PaymentStatus,
 		Subtotal: o.Subtotal, DeliveryFee: o.DeliveryFee, Total: o.Total,
 		DeliveryCity: o.DeliveryCity, DeliveryArea: o.DeliveryArea,

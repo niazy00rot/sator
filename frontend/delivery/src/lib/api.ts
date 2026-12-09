@@ -163,6 +163,7 @@ export type Order = {
   id: string;
   customer_id: string;
   restaurant_id: string;
+  restaurant_name: string;
   delivery_man_id: string | null;
   status: OrderStatus;
   payment_method: string | null;
@@ -281,6 +282,30 @@ export async function listAssignedDeliveries(
   return apiRequest<Page<Delivery>>(
     `/api/deliveries/assigned?page=${page}&page_size=${pageSize}`,
   );
+}
+
+export async function listAvailableOrders(
+  page = 1,
+  pageSize = 100,
+): Promise<Page<Order>> {
+  return apiRequest<Page<Order>>(
+    `/api/deliveries/available?page=${page}&page_size=${pageSize}`,
+  );
+}
+
+export async function listAllAvailableOrders(): Promise<Order[]> {
+  const firstPage = await listAvailableOrders();
+  const orders = [...firstPage.items];
+  const pageCount = Math.ceil(firstPage.total / firstPage.page_size);
+  for (let page = 2; page <= pageCount; page += 1) {
+    const nextPage = await listAvailableOrders(page, firstPage.page_size);
+    orders.push(...nextPage.items);
+  }
+  return orders;
+}
+
+export async function claimOrder(id: string): Promise<Order> {
+  return apiRequest<Order>(`/api/orders/${id}/claim`, { method: 'POST' });
 }
 
 export async function getDelivery(id: string): Promise<Delivery> {

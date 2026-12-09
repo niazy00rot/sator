@@ -24,6 +24,25 @@ func TestOrderTransitionsUseUnifiedStatuses(t *testing.T) {
 	}
 }
 
+func TestDeliveryProgressOnlyAllowsPickupAndDelivery(t *testing.T) {
+	tests := []struct {
+		status string
+		want   bool
+	}{
+		{OrderStatusPickedUp, true},
+		{OrderStatusDelivered, true},
+		{OrderStatusPending, false},
+		{OrderStatusAssigned, false},
+		{OrderStatusCancelled, false},
+	}
+
+	for _, test := range tests {
+		if got := isDeliveryProgressStatus(test.status); got != test.want {
+			t.Errorf("isDeliveryProgressStatus(%q) = %t, want %t", test.status, got, test.want)
+		}
+	}
+}
+
 func TestOrderStatusFilterAcceptsOnlyUnifiedStatuses(t *testing.T) {
 	for _, status := range []string{
 		"",

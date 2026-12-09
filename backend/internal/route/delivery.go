@@ -28,6 +28,8 @@ func RegisterDeliveryRoutes(api *gin.RouterGroup, h *controller.DeliveryControll
 	priv := api.Group("", middleware.Authenticate(loadUser, middleware.RoleDriver))
 	{
 		priv.GET("/deliveries/assigned", readAssigned, h.ListAssigned)
+		priv.GET("/deliveries/available", readAssigned, h.ListAvailableOrders)
+		priv.POST("/orders/:id/claim", middleware.RequirePermission(authz, service.PermDeliveryUpdateStatus), h.ClaimOrder)
 		priv.PATCH("/deliveries/:id/location", updateLocation, h.UpdateLocation)
 	}
 
@@ -39,9 +41,8 @@ func RegisterDeliveryRoutes(api *gin.RouterGroup, h *controller.DeliveryControll
 		view.GET("/deliveries/:id", readDelivery, h.GetDelivery)
 	}
 
-	// Progressing a delivery is the assigned driver or an admin (the
-	// service enforces the assignment on top of this).
-	progress := api.Group("", middleware.Authenticate(loadUser, middleware.RoleDriver, middleware.RoleAdmin))
+	// Only the assigned driver can progress their delivery.
+	progress := api.Group("", middleware.Authenticate(loadUser, middleware.RoleDriver))
 	{
 		progress.PATCH("/deliveries/:id/status", updateOrderProgress, h.UpdateOrderProgress)
 	}

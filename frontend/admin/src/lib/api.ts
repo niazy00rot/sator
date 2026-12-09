@@ -431,10 +431,3 @@ export async function cancelOrder(id: string, reason?: string): Promise<Order> {
     body: JSON.stringify({ reason: reason ?? undefined }),
   });
 }
-
-export async function assignDelivery(id: string, deliveryManId: string): Promise<Order> {
-  return apiFetch(`/api/orders/${id}/assign-delivery`, {
-    method: "POST",
-    body: JSON.stringify({ delivery_man_id: deliveryManId }),
-  });
-}

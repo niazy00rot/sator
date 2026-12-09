@@ -73,13 +73,36 @@ func (s *DeliveryService) ListAssigned(ctx context.Context, actor Actor, p dto.P
 	return items, total, mapRepoErr(err)
 }
 
+func (s *DeliveryService) ListAvailableOrders(ctx context.Context, p dto.Pagination) ([]models.Order, int64, error) {
+	items, total, err := s.orders.ListAvailableOrders(ctx, p.Offset(), p.PageSize)
+	return items, total, mapRepoErr(err)
+}
+
+func (s *DeliveryService) ClaimOrder(ctx context.Context, id uuid.UUID, actor Actor) (*models.Order, error) {
+	driver, err := s.orders.FindUserWithRole(ctx, actor.UserID)
+	if err != nil {
+		return nil, mapRepoErr(err)
+	}
+	if driver.Role.Name != "delivery_man" {
+		return nil, ErrForbidden
+	}
+	if err := s.orders.ClaimOrder(ctx, id, driver.ID, time.Now()); err != nil {
+		return nil, mapRepoErr(err)
+	}
+	order, err := s.orders.FindOrderByID(ctx, id)
+	return order, mapRepoErr(err)
+}
+
 func (s *DeliveryService) UpdateOrderProgress(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateOrderProgressRequest) (*models.Delivery, error) {
+	if !isDeliveryProgressStatus(req.Status) {
+		return nil, fmt.Errorf("%w: delivery drivers can only pick up or deliver an order", ErrInvalidInput)
+	}
 	d, err := s.get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	isAssignedDriver := d.DeliveryManID != nil && *d.DeliveryManID == actor.UserID
-	if !actor.IsAdmin && !isAssignedDriver {
+	if !isAssignedDriver {
 		return nil, ErrForbidden
 	}
 	if !isOrderTransitionAllowed(d.Order.Status, req.Status) {
@@ -93,8 +116,6 @@ func (s *DeliveryService) UpdateOrderProgress(ctx context.Context, id uuid.UUID,
 		d.PickedUpAt = &now
 	case OrderStatusDelivered:
 		d.DeliveredAt = &now
-	case OrderStatusCancelled:
-		order.CancelledAt = &now
 	}
 	if err := s.orders.UpdateDeliveryWithOrder(ctx, d, &order); err != nil {
 		return nil, mapRepoErr(err)

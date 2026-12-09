@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"sator.local/backend/internal/middleware"
+	"sator.local/backend/internal/repository"
 	"sator.local/backend/internal/service"
 )
 
@@ -96,7 +97,7 @@ func (c *AuthController) Register(ctx *gin.Context) {
 			ctx.JSON(http.StatusBadRequest, gin.H{"error": "Password must be between 8 and 72 characters"})
 			return
 		}
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
+		if errors.Is(err, repository.ErrDuplicate) || errors.Is(err, gorm.ErrDuplicatedKey) {
 			ctx.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})
 			return
 		}

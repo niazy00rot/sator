@@ -56,6 +56,44 @@ func (h *DeliveryController) ListAssigned(c *gin.Context) {
 	})
 }
 
+func (h *DeliveryController) ListAvailableOrders(c *gin.Context) {
+	_, ok := h.required(c)
+	if !ok {
+		return
+	}
+	var p dto.Pagination
+	if err := c.ShouldBindQuery(&p); err != nil {
+		bindError(c, err)
+		return
+	}
+	p.Normalize()
+	items, total, err := h.svc.ListAvailableOrders(c.Request.Context(), p)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.PageResponse[dto.OrderResponse]{
+		Items: dto.NewOrderResponses(items), Page: p.Page, PageSize: p.PageSize, Total: total,
+	})
+}
+
+func (h *DeliveryController) ClaimOrder(c *gin.Context) {
+	actor, ok := h.required(c)
+	if !ok {
+		return
+	}
+	id, ok := uuidParam(c, "id")
+	if !ok {
+		return
+	}
+	order, err := h.svc.ClaimOrder(c.Request.Context(), id, actor)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.NewOrderResponse(order))
+}
+
 func (h *DeliveryController) UpdateOrderProgress(c *gin.Context) {
 	actor, ok := h.required(c)
 	if !ok {

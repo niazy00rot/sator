@@ -291,13 +291,6 @@ export function canRestaurantCancel(status: string): boolean {
   return status === "PENDING" || status === "ASSIGNED";
 }
 
-export type Driver = {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-};
-
 // ---------- auth ----------
 
 export async function login(email: string, password: string): Promise<{ message: string; user: Omit<UserProfile, "role"> }> {
@@ -423,10 +416,6 @@ export async function deleteRestaurantCover(id: string): Promise<Restaurant> {
 
 // ---------- drivers ----------
 
-export async function listDrivers(page = 1, pageSize = 100): Promise<PageResponse<Driver>> {
-  return apiFetch(`/api/drivers?page=${page}&page_size=${pageSize}`);
-}
-
 // ---------- menu: categories & products ----------
 
 export async function getMenu(restaurantId: string): Promise<MenuCategory[]> {
@@ -526,12 +515,5 @@ export async function cancelOrder(id: string, reason?: string): Promise<Order> {
   return apiFetch(`/api/orders/${id}/cancel`, {
     method: "POST",
     body: JSON.stringify({ reason: reason ?? undefined }),
-  });
-}
-
-export async function assignDelivery(id: string, deliveryManId: string): Promise<Order> {
-  return apiFetch(`/api/orders/${id}/assign-delivery`, {
-    method: "POST",
-    body: JSON.stringify({ delivery_man_id: deliveryManId }),
   });
 }
