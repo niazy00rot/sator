@@ -64,11 +64,6 @@ type RestaurantListQuery struct {
 	Status     string `form:"status"`
 }
 
-type CreateRestaurantCategoryRequest struct {
-	Name string `json:"name" binding:"required,max=100"`
-}
-
-
 type RestaurantCategoryResponse struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`

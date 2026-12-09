@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  MdCategory,
   MdDirectionsBike,
   MdReceiptLong,
   MdStore,
@@ -184,13 +183,6 @@ export default function DashboardPage() {
             >
               <MdDirectionsBike size={20} className="text-[var(--primary-color)]" />
               {t("viewDrivers")}
-            </Link>
-            <Link
-              href="/categories"
-              className="flex items-center gap-3 rounded-2xl border border-black/5 bg-[var(--background)] px-4 py-3 text-sm font-bold text-[var(--foreground)] transition-colors hover:border-[var(--primary-color)]/40 dark:border-white/8"
-            >
-              <MdCategory size={20} className="text-[var(--primary-color)]" />
-              {t("manageCategories")}
             </Link>
           </div>
         </section>

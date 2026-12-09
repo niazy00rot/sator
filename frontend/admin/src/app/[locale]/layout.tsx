@@ -37,8 +37,8 @@ export async function generateMetadata({
     title: "Sator Admin",
     description:
       locale === "en"
-        ? "Manage the Sator platform: restaurants, orders, drivers and categories in one place."
-        : "أدر منصة سطور: المطاعم والطلبات والسواقين والتصنيفات في مكان واحد.",
+        ? "Manage the Sator platform: restaurants, orders and drivers in one place."
+        : "أدر منصة سطور: المطاعم والطلبات والسواقين في مكان واحد.",
   };
 }
 

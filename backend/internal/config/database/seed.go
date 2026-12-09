@@ -79,7 +79,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 		{Name: "restaurant.update_status_own", Description: "Open or close own restaurant"},
 
 		{Name: "restaurant_category.read", Description: "View restaurant categories"},
-		{Name: "restaurant_category.manage", Description: "Manage restaurant categories"},
 
 		{Name: "menu_category.read", Description: "View menu categories"},
 		{Name: "menu_category.create", Description: "Create menu categories"},
@@ -319,12 +318,12 @@ func seedRestaurants(
 	}
 
 	categoryNames := []string{
-		"Pizza",
-		"Pasta",
-		"Burger",
-		"Grills",
-		"Seafood",
-		"Desserts",
+		"burgers",
+		"pizza",
+		"paste",
+		"grills",
+		"seafood",
+		"desserts",
 	}
 
 	categoryMap := make(map[string]models.RestaurantCategory)
@@ -375,7 +374,7 @@ func seedRestaurants(
 			Phone:       "+201000000001",
 			OwnerID:     owner1.ID,
 			Street:      "Demo Street 1",
-			Categories:  []string{"Pizza", "Pasta"},
+			Categories:  []string{"pizza", "paste"},
 			Menu: []menuCategorySeed{
 				{
 					Name:        "Pizzas",
@@ -402,7 +401,7 @@ func seedRestaurants(
 			Phone:       "+201000000002",
 			OwnerID:     owner1.ID,
 			Street:      "Demo Street 2",
-			Categories:  []string{"Pasta", "Pizza"},
+			Categories:  []string{"paste", "pizza"},
 			Menu: []menuCategorySeed{
 				{
 					Name:        "Pasta",
@@ -429,7 +428,7 @@ func seedRestaurants(
 			Phone:       "+201000000003",
 			OwnerID:     owner1.ID,
 			Street:      "Demo Street 3",
-			Categories:  []string{"Burger"},
+			Categories:  []string{"burgers"},
 			Menu: []menuCategorySeed{{
 				Name:        "Burgers",
 				Description: "Burgers served hot with your choice of toppings.",

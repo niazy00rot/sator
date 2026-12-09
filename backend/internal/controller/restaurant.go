@@ -283,37 +283,3 @@ func (h *RestaurantController) ListCategories(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, out)
 }
-
-func (h *RestaurantController) CreateCategory(c *gin.Context) {
-	actor, ok := h.required(c)
-	if !ok {
-		return
-	}
-	var req dto.CreateRestaurantCategoryRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		bindError(c, err)
-		return
-	}
-	cat, err := h.svc.CreateCategory(c.Request.Context(), actor, req)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	c.JSON(http.StatusCreated, dto.NewRestaurantCategoryResponse(*cat))
-}
-
-func (h *RestaurantController) DeleteCategory(c *gin.Context) {
-	actor, ok := h.required(c)
-	if !ok {
-		return
-	}
-	id, ok := uuidParam(c, "id")
-	if !ok {
-		return
-	}
-	if err := h.svc.DeleteCategory(c.Request.Context(), actor, id); err != nil {
-		respondError(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
-}

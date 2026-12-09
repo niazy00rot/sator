@@ -36,8 +36,5 @@ func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantCont
 	admin := api.Group("", middleware.Authenticate(loadUser, middleware.RoleAdmin))
 	{
 		admin.PATCH("/restaurants/:id/status", isAdmin, h.UpdateStatus)
-
-		admin.POST("/restaurant-categories", isAdmin, h.CreateCategory)
-		admin.DELETE("/restaurant-categories/:id", isAdmin, h.DeleteCategory)
 	}
 }

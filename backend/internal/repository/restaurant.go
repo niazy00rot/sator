@@ -159,26 +159,8 @@ func syncCategories(tx *gorm.DB, rest *models.Restaurant, ids []uuid.UUID) error
 
 func (r *RestaurantRepository) ListCategories(ctx context.Context) ([]models.RestaurantCategory, error) {
 	var cats []models.RestaurantCategory
-	err := r.db.WithContext(ctx).Order("name ASC").Find(&cats).Error
+	err := r.db.WithContext(ctx).
+		Order("CASE name WHEN 'burgers' THEN 1 WHEN 'pizza' THEN 2 WHEN 'paste' THEN 3 WHEN 'grills' THEN 4 WHEN 'seafood' THEN 5 WHEN 'desserts' THEN 6 ELSE 7 END, name ASC").
+		Find(&cats).Error
 	return cats, translate(err)
-}
-
-func (r *RestaurantRepository) CreateCategory(ctx context.Context, c *models.RestaurantCategory) error {
-	return translate(r.db.WithContext(ctx).Omit(clause.Associations).Create(c).Error)
-}
-
-func (r *RestaurantRepository) DeleteCategory(ctx context.Context, id uuid.UUID) error {
-	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("DELETE FROM restaurant_category_links WHERE restaurant_category_id = ?", id).Error; err != nil {
-			return err
-		}
-		res := tx.Delete(&models.RestaurantCategory{}, "id = ?", id)
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return ErrNotFound
-		}
-		return nil
-	}))
 }

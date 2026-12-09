@@ -10,14 +10,12 @@ import {
   createRestaurant,
   deleteRestaurant,
   listAdminUsers,
-  listRestaurantCategories,
   listRestaurants,
   RESTAURANT_STATUSES,
   updateRestaurantStatus,
   type AdminUser,
   type CreateRestaurantInput,
   type Restaurant,
-  type RestaurantCategory,
 } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import RestaurantStatusBadge from "@/components/shared/RestaurantStatusBadge";
@@ -51,7 +49,6 @@ function RestaurantsPageInner() {
   const [showForm, setShowForm] = useState(false);
   const [owners, setOwners] = useState<AdminUser[]>([]);
   const [ownersLoaded, setOwnersLoaded] = useState(false);
-  const [categories, setCategories] = useState<RestaurantCategory[]>([]);
   const [formOwnerId, setFormOwnerId] = useState("");
   const [formName, setFormName] = useState("");
   const [formPhone, setFormPhone] = useState("");
@@ -65,7 +62,6 @@ function RestaurantsPageInner() {
   const [formDescription, setFormDescription] = useState("");
   const [formLogoUrl, setFormLogoUrl] = useState("");
   const [formCoverUrl, setFormCoverUrl] = useState("");
-  const [formCategoryIds, setFormCategoryIds] = useState<string[]>([]);
   const [formError, setFormError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -173,16 +169,7 @@ function RestaurantsPageInner() {
         .catch((caught: unknown) => {
           setFormError(caught instanceof Error ? caught.message : tc("loadError"));
         });
-      listRestaurantCategories()
-        .then((result) => setCategories(result))
-        .catch(() => undefined);
     }
-  };
-
-  const toggleFormCategory = (id: string) => {
-    setFormCategoryIds((current) =>
-      current.includes(id) ? current.filter((c) => c !== id) : [...current, id],
-    );
   };
 
   const handleCreate = (event: React.FormEvent<HTMLFormElement>) => {
@@ -207,7 +194,6 @@ function RestaurantsPageInner() {
       longitude,
       logo_url: formLogoUrl.trim() || undefined,
       cover_image_url: formCoverUrl.trim() || undefined,
-      category_ids: formCategoryIds,
       owner_id: formOwnerId || undefined,
     };
     setIsSaving(true);
@@ -331,27 +317,6 @@ function RestaurantsPageInner() {
               <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("coverUrl")}</span>
               <input value={formCoverUrl} onChange={(event) => setFormCoverUrl(event.target.value)} className={inputClassName} />
             </label>
-            {categories.length > 0 && (
-              <div className="sm:col-span-2">
-                <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("categories")}</span>
-                <div className="flex flex-wrap gap-2">
-                  {categories.map((category) => (
-                    <button
-                      key={category.id}
-                      type="button"
-                      onClick={() => toggleFormCategory(category.id)}
-                      className={`cursor-pointer rounded-full px-4 py-2 text-sm font-bold transition-colors ${
-                        formCategoryIds.includes(category.id)
-                          ? "bg-[var(--primary-color)] text-white"
-                          : "bg-[var(--background)] text-[var(--foreground)]/70 hover:text-[var(--foreground)]"
-                      }`}
-                    >
-                      {category.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
             {formError && (
               <p className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600 sm:col-span-2">
                 {formError}

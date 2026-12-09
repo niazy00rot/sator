@@ -428,25 +428,3 @@ func (s *RestaurantService) ListCategories(ctx context.Context) ([]models.Restau
 	cats, err := s.repo.ListCategories(ctx)
 	return cats, mapRepoErr(err)
 }
-
-func (s *RestaurantService) CreateCategory(ctx context.Context, actor Actor, req dto.CreateRestaurantCategoryRequest) (*models.RestaurantCategory, error) {
-	if !actor.IsAdmin {
-		return nil, ErrForbidden
-	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		return nil, fmt.Errorf("%w: name is required", ErrInvalidInput)
-	}
-	c := &models.RestaurantCategory{Name: name}
-	if err := s.repo.CreateCategory(ctx, c); err != nil {
-		return nil, mapRepoErr(err)
-	}
-	return c, nil
-}
-
-func (s *RestaurantService) DeleteCategory(ctx context.Context, actor Actor, id uuid.UUID) error {
-	if !actor.IsAdmin {
-		return ErrForbidden
-	}
-	return mapRepoErr(s.repo.DeleteCategory(ctx, id))
-}

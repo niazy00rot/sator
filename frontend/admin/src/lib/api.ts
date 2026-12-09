@@ -156,11 +156,6 @@ export type UserProfile = {
   role: string;
 };
 
-export type RestaurantCategory = {
-  id: string;
-  name: string;
-};
-
 export type Restaurant = {
   id: string;
   owner_id: string;
@@ -179,7 +174,6 @@ export type Restaurant = {
   building_number: string | null;
   latitude: number | null;
   longitude: number | null;
-  categories: RestaurantCategory[];
   created_at: string;
   updated_at: string;
 };
@@ -308,7 +302,6 @@ export type UpdateRestaurantInput = {
   building_number?: string | null;
   latitude?: number | null;
   longitude?: number | null;
-  category_ids?: string[];
 };
 
 export async function updateRestaurant(id: string, input: UpdateRestaurantInput): Promise<Restaurant> {
@@ -357,23 +350,6 @@ export async function uploadRestaurantCover(id: string, file: File): Promise<Res
 
 export async function deleteRestaurantCover(id: string): Promise<Restaurant> {
   return apiFetch(`/api/restaurants/${id}/cover`, { method: "DELETE" });
-}
-
-// ---------- restaurant categories (admin only) ----------
-
-export async function listRestaurantCategories(): Promise<RestaurantCategory[]> {
-  return apiFetch("/api/restaurant-categories");
-}
-
-export async function createRestaurantCategory(name: string): Promise<RestaurantCategory> {
-  return apiFetch("/api/restaurant-categories", {
-    method: "POST",
-    body: JSON.stringify({ name }),
-  });
-}
-
-export async function deleteRestaurantCategory(id: string): Promise<void> {
-  await apiFetch(`/api/restaurant-categories/${id}`, { method: "DELETE" });
 }
 
 // ---------- drivers ----------
@@ -465,14 +441,13 @@ export type CreateRestaurantInput = {
   longitude?: number;
   logo_url?: string;
   cover_image_url?: string;
-  category_ids?: string[];
   owner_id?: string;
 };
 
 export async function createRestaurant(input: CreateRestaurantInput): Promise<Restaurant> {
   return apiFetch("/api/restaurants", {
     method: "POST",
-    body: JSON.stringify({ ...input, category_ids: input.category_ids ?? [] }),
+    body: JSON.stringify(input),
   });
 }
 

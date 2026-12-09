@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import {
-  MdCategory,
   MdClose,
   MdDashboard,
   MdDirectionsBike,
@@ -37,7 +36,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     { href: "/accounts", label: t("accounts"), icon: MdPeople },
     { href: "/orders", label: t("orders"), icon: MdReceiptLong },
     { href: "/drivers", label: t("drivers"), icon: MdDirectionsBike },
-    { href: "/categories", label: t("categories"), icon: MdCategory },
   ];
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);

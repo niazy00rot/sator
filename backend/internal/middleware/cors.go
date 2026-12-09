@@ -8,19 +8,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// AllowedOrigins returns the set of origins the API trusts for credentialed
-// cross-origin requests. It is built from the hardcoded app origins plus
-// CORS_ALLOWED_ORIGINS. NOTE: the localhost entries are dev origins kept
-// here deliberately (see the commit that added them for Expo web testing);
-// production-only deployments should move them to CORS_ALLOWED_ORIGINS in
-// the local .env instead.
 func AllowedOrigins() map[string]struct{} {
 	allowedOrigins := make(map[string]struct{})
 	configuredOrigins := strings.Join([]string{
 		"http://localhost:3000",
+		"http://localhost:3001",
+		"http://localhost:3002",
 		"http://localhost:8081",
-		"http://localhost:19006",
+		"http://localhost:8082",
 		"https://satorgo.vercel.app",
+		"https://sator-admin.vercel.app",
 		"https://sator-restaurant.vercel.app",
 		os.Getenv("CORS_ALLOWED_ORIGINS"),
 	}, ",")
@@ -33,7 +30,6 @@ func AllowedOrigins() map[string]struct{} {
 	return allowedOrigins
 }
 
-// AllowedOrigin reports whether origin is in the trusted CORS allowlist.
 func AllowedOrigin(origin string) bool {
 	if origin == "" {
 		return false
