@@ -264,6 +264,10 @@ func seedUsers(
 
 		{"Sator Restaurant 1", "restaurant1@sator.local", "+15550001005", "restaurant_owner"},
 		{"Sator Restaurant 2", "restaurant2@sator.local", "+15550001006", "restaurant_owner"},
+		{"Sator Restaurant 3", "restaurant3@sator.local", "+15550001010", "restaurant_owner"},
+		{"Sator Restaurant 4", "restaurant4@sator.local", "+15550001011", "restaurant_owner"},
+		{"Sator Restaurant 5", "restaurant5@sator.local", "+15550001012", "restaurant_owner"},
+		{"Sator Restaurant 6", "restaurant6@sator.local", "+15550001013", "restaurant_owner"},
 
 		{"Sator Customer 1", "customer1@sator.local", "+15550001007", "customer"},
 		{"Sator Customer 2", "customer2@sator.local", "+15550001008", "customer"},
@@ -313,6 +317,26 @@ func seedRestaurants(
 	owner2, exists := userMap["restaurant2@sator.local"]
 	if !exists {
 		return fmt.Errorf("restaurant owner 2 not found")
+	}
+
+	owner3, exists := userMap["restaurant3@sator.local"]
+	if !exists {
+		return fmt.Errorf("restaurant owner 3 not found")
+	}
+
+	owner4, exists := userMap["restaurant4@sator.local"]
+	if !exists {
+		return fmt.Errorf("restaurant owner 4 not found")
+	}
+
+	owner5, exists := userMap["restaurant5@sator.local"]
+	if !exists {
+		return fmt.Errorf("restaurant owner 5 not found")
+	}
+
+	owner6, exists := userMap["restaurant6@sator.local"]
+	if !exists {
+		return fmt.Errorf("restaurant owner 6 not found")
 	}
 
 	categoryNames := []string{
@@ -372,7 +396,7 @@ func seedRestaurants(
 			Phone:       "+201000000001",
 			OwnerID:     owner1.ID,
 			Street:      "Demo Street 1",
-			Categories:  []string{"pizza", "paste"},
+			Categories:  []string{"pizza"},
 			Menu: []menuCategorySeed{
 				{
 					Name:        "Pizzas",
@@ -397,9 +421,9 @@ func seedRestaurants(
 			Name:        "Italian Corner",
 			Description: "Authentic Italian food and homemade pasta.",
 			Phone:       "+201000000002",
-			OwnerID:     owner1.ID,
+			OwnerID:     owner2.ID,
 			Street:      "Demo Street 2",
-			Categories:  []string{"paste", "pizza"},
+			Categories:  []string{"paste"},
 			Menu: []menuCategorySeed{
 				{
 					Name:        "Pasta",
@@ -424,7 +448,7 @@ func seedRestaurants(
 			Name:        "Burger Station",
 			Description: "Fresh burgers and delicious sandwiches.",
 			Phone:       "+201000000003",
-			OwnerID:     owner1.ID,
+			OwnerID:     owner3.ID,
 			Street:      "Demo Street 3",
 			Categories:  []string{"burgers"},
 			Menu: []menuCategorySeed{{
@@ -441,9 +465,9 @@ func seedRestaurants(
 			Name:        "Grill Master",
 			Description: "Traditional grilled meat and chicken.",
 			Phone:       "+201000000004",
-			OwnerID:     owner2.ID,
+			OwnerID:     owner4.ID,
 			Street:      "Demo Street 4",
-			Categories:  []string{"Grills"},
+			Categories:  []string{"grills"},
 			Menu: []menuCategorySeed{{
 				Name:        "From the Grill",
 				Description: "Seasoned and grilled over an open flame.",
@@ -458,9 +482,9 @@ func seedRestaurants(
 			Name:        "Ocean Basket",
 			Description: "Fresh seafood and delicious fish dishes.",
 			Phone:       "+201000000005",
-			OwnerID:     owner2.ID,
+			OwnerID:     owner5.ID,
 			Street:      "Demo Street 5",
-			Categories:  []string{"Seafood"},
+			Categories:  []string{"seafood"},
 			Menu: []menuCategorySeed{{
 				Name:        "Seafood",
 				Description: "Seafood prepared fresh and served with house sides.",
@@ -475,9 +499,9 @@ func seedRestaurants(
 			Name:        "Sweet Heaven",
 			Description: "Cakes, desserts and sweet treats.",
 			Phone:       "+201000000006",
-			OwnerID:     owner2.ID,
+			OwnerID:     owner6.ID,
 			Street:      "Demo Street 6",
-			Categories:  []string{"Desserts"},
+			Categories:  []string{"desserts"},
 			Menu: []menuCategorySeed{{
 				Name:        "Desserts",
 				Description: "A little something sweet for any time of day.",

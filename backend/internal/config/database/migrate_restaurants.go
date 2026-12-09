@@ -24,6 +24,15 @@ var legacyRestaurantCategoryNames = []struct {
 }{
 	{oldName: "burger", newName: "burgers"},
 	{oldName: "pasta", newName: "paste"},
+	// Same name, different case: the old seed stored these capitalised
+	// ("Pizza", "Grills", ...) while the fixed list is lowercase. The
+	// move below matches case-insensitively, so without these entries
+	// their links would be deleted and their restaurants left with no
+	// category at all.
+	{oldName: "pizza", newName: "pizza"},
+	{oldName: "grills", newName: "grills"},
+	{oldName: "seafood", newName: "seafood"},
+	{oldName: "desserts", newName: "desserts"},
 }
 
 func EnsureRestaurantSchema(db *gorm.DB) error {
@@ -112,9 +121,32 @@ func migrateProductCategoriesToRestaurantCategories(tx *gorm.DB) error {
 	if !tx.Migrator().HasTable(&models.Product{}) {
 		return nil
 	}
-	if tx.Migrator().HasConstraint(&models.Product{}, "Category") {
-		if err := tx.Migrator().DropConstraint(&models.Product{}, "Category"); err != nil {
-			return fmt.Errorf("remove old product category constraint: %w", err)
+	// Drop every foreign key on products.category_id by its actual name.
+	// The old schema created it as fk_categories_products, while the name
+	// GORM derives from the current model is fk_products_category, so a
+	// name-based drop misses it. Leaving it behind breaks the migration
+	// itself (the rewrite below violates it) and, on a database with no
+	// products, it survives next to the new constraint and rejects every
+	// new dish with a foreign-key error.
+	var fkNames []string
+	if err := tx.Raw(`
+		SELECT c.conname
+		FROM pg_constraint AS c
+		JOIN pg_attribute AS a
+			ON a.attrelid = c.conrelid
+			AND a.attnum = ANY (c.conkey)
+		WHERE c.conrelid = 'products'::regclass
+			AND c.contype = 'f'
+			AND a.attname = 'category_id'
+	`).Scan(&fkNames).Error; err != nil {
+		return fmt.Errorf("list product category constraints: %w", err)
+	}
+	for _, name := range fkNames {
+		if err := tx.Exec(
+			"ALTER TABLE products DROP CONSTRAINT ?",
+			clause.Column{Name: name},
+		).Error; err != nil {
+			return fmt.Errorf("remove product category constraint %s: %w", name, err)
 		}
 	}
 

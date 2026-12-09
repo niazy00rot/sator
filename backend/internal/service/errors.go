@@ -38,7 +38,7 @@ func mapRepoErr(err error) error {
 	case errors.Is(err, repository.ErrDuplicate):
 		return fmt.Errorf("%w: a record with the same unique value already exists", ErrConflict)
 	case errors.Is(err, repository.ErrInUse):
-		return fmt.Errorf("%w: the record is still referenced by other data", ErrConflict)
+		return fmt.Errorf("%w: a related record does not exist, or the record is still referenced by other data", ErrConflict)
 	}
 	return err
 }

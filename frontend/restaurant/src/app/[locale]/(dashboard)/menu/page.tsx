@@ -19,7 +19,6 @@ import {
   deleteProduct,
   deleteProductImage,
   getMenu,
-  setProductAvailability,
   updateProduct,
   uploadProductImage,
   validateImageFile,
@@ -33,7 +32,6 @@ type ProductFormState = {
   name: string;
   description: string;
   price: string;
-  isAvailable: boolean;
   imageFile: File | null;
   imagePreview: string | null;
 };
@@ -43,7 +41,6 @@ const emptyProductForm = (categoryId: string): ProductFormState => ({
   name: "",
   description: "",
   price: "",
-  isAvailable: true,
   imageFile: null,
   imagePreview: null,
 });
@@ -159,7 +156,6 @@ export default function MenuPage() {
           name: productForm.name.trim(),
           description: productForm.description.trim() || null,
           price,
-          is_available: productForm.isAvailable,
         });
       } else {
         saved = await createProduct(restaurant.id, {
@@ -167,7 +163,6 @@ export default function MenuPage() {
           name: productForm.name.trim(),
           description: productForm.description.trim() || null,
           price,
-          is_available: productForm.isAvailable,
         });
       }
       if (imageFile) {
@@ -191,10 +186,6 @@ export default function MenuPage() {
       await deleteProduct(id);
       setDeletingProductId(null);
     });
-  };
-
-  const handleToggleAvailability = (product: Product) => {
-    void runMutation(() => setProductAvailability(product.id, !product.is_available));
   };
 
   const handleImageUpload = async (product: Product, file: File | undefined) => {
@@ -327,15 +318,6 @@ export default function MenuPage() {
                             ? ` · ${product.preparation_time_minutes} ${t("preparationTimeMinutes")}`
                             : ""}
                         </p>
-                        <span
-                          className={`mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-black ${
-                            product.is_available
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              : "bg-black/10 text-[var(--foreground)]/60"
-                          }`}
-                        >
-                          {product.is_available ? t("available") : t("unavailable")}
-                        </span>
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -365,14 +347,6 @@ export default function MenuPage() {
                         )}
                         <button
                           type="button"
-                          disabled={isSaving}
-                          onClick={() => handleToggleAvailability(product)}
-                          className="cursor-pointer rounded-full border border-[var(--foreground)]/10 px-3 py-2 text-xs font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] disabled:opacity-60"
-                        >
-                          {product.is_available ? t("unavailable") : t("available")}
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => {
                             setEditingProduct(product);
                             setFormError("");
@@ -381,7 +355,6 @@ export default function MenuPage() {
                               name: product.name,
                               description: product.description ?? "",
                               price: String(product.price),
-                              isAvailable: product.is_available,
                               imageFile: null,
                               imagePreview: null,
                             });
@@ -529,16 +502,6 @@ export default function MenuPage() {
                 </div>
                 <p className="mt-1.5 text-xs leading-6 text-[var(--foreground)]/50">{t("imageHint")}</p>
               </div>
-
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-[var(--foreground)]">
-                <input
-                  type="checkbox"
-                  checked={productForm.isAvailable}
-                  onChange={(event) => setProductForm({ ...productForm, isAvailable: event.target.checked })}
-                  className="size-4 accent-[#E43C00]"
-                />
-                {t("available")}
-              </label>
 
               {formError && (
                 <p className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600">
