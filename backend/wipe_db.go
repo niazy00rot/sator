@@ -23,7 +23,7 @@ type adminCredentials struct {
 	passwordHash string
 }
 
-func main() {
+func wipeDBMain() {
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

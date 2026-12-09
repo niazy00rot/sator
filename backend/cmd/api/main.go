@@ -36,9 +36,6 @@ func main() {
 	if err != nil {
 		log.Fatal("Failed to connect to the database: ", err)
 	}
-	if err := database.NormalizeOrderStatuses(db); err != nil {
-		log.Fatal("Failed to normalize order statuses: ", err)
-	}
 
 	userRepo := repository.NewUserRepo(db)
 	refreshTokenRepo := repository.NewRefreshTokenRepo(db)

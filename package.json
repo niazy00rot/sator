@@ -6,8 +6,8 @@
     "dev:restaurant": "npm run dev --prefix frontend/restaurant -- --port 3001",
     "dev:admin": "npm run dev --prefix frontend/admin -- --port 3002",
 
-    "dev:customer-mobile": "npx expo start --port 8081 --project-dir frontend/customer/mobile",
-    "dev:delivery-mobile": "npx expo start --port 8082 --project-dir frontend/delivery/mobile",
+    "dev:customer-mobile": "cd frontend/customer/mobile && npx expo start --port 8081",
+    "dev:delivery-mobile": "cd frontend/delivery/mobile && npx expo start --port 8082",
 
     "dev:backend": "cd backend && go run ./cmd/api",
 
