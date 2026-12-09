@@ -33,8 +33,9 @@ type ProductFormState = {
   name: string;
   description: string;
   price: string;
-  preparationTime: string;
   isAvailable: boolean;
+  imageFile: File | null;
+  imagePreview: string | null;
 };
 
 const emptyProductForm = (categoryId: string): ProductFormState => ({
@@ -42,8 +43,9 @@ const emptyProductForm = (categoryId: string): ProductFormState => ({
   name: "",
   description: "",
   price: "",
-  preparationTime: "",
   isAvailable: true,
+  imageFile: null,
+  imagePreview: null,
 });
 
 export default function MenuPage() {
@@ -111,45 +113,76 @@ export default function MenuPage() {
     }
   };
 
+  const closeProductForm = () => {
+    if (productForm?.imagePreview) {
+      URL.revokeObjectURL(productForm.imagePreview);
+    }
+    setProductForm(null);
+    setEditingProduct(null);
+  };
+
+  const handleFormImageChange = (file: File | undefined) => {
+    if (!file) return;
+    const invalid = validateImageFile(file);
+    if (invalid === "too_large") {
+      setImageError(t("imageTooLarge"));
+      return;
+    }
+    if (invalid === "invalid_type") {
+      setImageError(t("imageInvalidType"));
+      return;
+    }
+    setImageError("");
+    if (productForm?.imagePreview) {
+      URL.revokeObjectURL(productForm.imagePreview);
+    }
+    setProductForm((current) =>
+      current ? { ...current, imageFile: file, imagePreview: URL.createObjectURL(file) } : current,
+    );
+  };
+
   const handleSaveProduct = () => {
     if (!restaurant || !productForm) return;
     const price = Number.parseFloat(productForm.price);
-    const preparation = productForm.preparationTime.trim()
-      ? Number.parseInt(productForm.preparationTime, 10)
-      : null;
-    if (
-      !productForm.name.trim() ||
-      Number.isNaN(price) ||
-      price <= 0 ||
-      (preparation !== null && (Number.isNaN(preparation) || preparation < 0))
-    ) {
+    if (!productForm.name.trim() || Number.isNaN(price) || price <= 0) {
       setFormError(t("invalidProduct"));
       return;
     }
     setFormError("");
+    const imageFile = productForm.imageFile;
 
     void runMutation(async () => {
+      let saved: Product;
       if (editingProduct) {
-        await updateProduct(editingProduct.id, {
+        saved = await updateProduct(editingProduct.id, {
           category_id: productForm.categoryId,
           name: productForm.name.trim(),
           description: productForm.description.trim() || null,
           price,
-          preparation_time_minutes: preparation,
           is_available: productForm.isAvailable,
         });
       } else {
-        await createProduct(restaurant.id, {
+        saved = await createProduct(restaurant.id, {
           category_id: productForm.categoryId,
           name: productForm.name.trim(),
           description: productForm.description.trim() || null,
           price,
-          preparation_time_minutes: preparation,
           is_available: productForm.isAvailable,
         });
       }
-      setProductForm(null);
-      setEditingProduct(null);
+      if (imageFile) {
+        try {
+          await uploadProductImage(saved.id, imageFile);
+          setNotice(t("imageUploaded"));
+        } catch (caught) {
+          if (caught instanceof ApiError && caught.status === 503) {
+            setImageError(t("imageUploadNotConfigured"));
+          } else {
+            setImageError(caught instanceof Error ? caught.message : tc("loadError"));
+          }
+        }
+      }
+      closeProductForm();
     });
   };
 
@@ -212,6 +245,8 @@ export default function MenuPage() {
     );
   }
 
+  const dishes = categories.flatMap((category) => category.products ?? []);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -248,41 +283,16 @@ export default function MenuPage() {
           <p className="text-sm text-[var(--foreground)]/60">{t("noCategories")}</p>
         </div>
       ) : (
-        <div className="space-y-6">
-          {categories.map((category) => (
-            <section
-              key={category.id}
-              className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-lg font-black text-[var(--foreground)]">{category.name}</h2>
-                  <p className="mt-1 text-xs font-bold text-[var(--foreground)]/40">
-                    {(category.products ?? []).length} {t("products")}
-                  </p>
-                </div>
+        <section className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
+          <p className="text-xs font-bold text-[var(--foreground)]/40">
+            {dishes.length} {t("products")}
+          </p>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProductForm(emptyProductForm(category.id));
-                      setEditingProduct(null);
-                      setFormError("");
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--primary-color)] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--primary-hover)]"
-                  >
-                    <MdAdd size={16} />
-                    {t("addProduct")}
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-5 space-y-3">
-                {(category.products ?? []).length === 0 ? (
-                  <p className="text-sm text-[var(--foreground)]/60">{t("noProducts")}</p>
-                ) : (
-                  (category.products ?? []).map((product) => (
+          <div className="mt-5 space-y-3">
+            {dishes.length === 0 ? (
+              <p className="text-sm text-[var(--foreground)]/60">{t("noProducts")}</p>
+            ) : (
+              dishes.map((product) => (
                     <article
                       key={product.id}
                       className="flex flex-wrap items-center gap-4 rounded-2xl border border-black/5 bg-[var(--background)] p-4 dark:border-white/8"
@@ -371,10 +381,9 @@ export default function MenuPage() {
                               name: product.name,
                               description: product.description ?? "",
                               price: String(product.price),
-                              preparationTime: product.preparation_time_minutes
-                                ? String(product.preparation_time_minutes)
-                                : "",
                               isAvailable: product.is_available,
+                              imageFile: null,
+                              imagePreview: null,
                             });
                           }}
                           className="grid size-9 cursor-pointer place-items-center rounded-full border border-[var(--foreground)]/10 text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)]"
@@ -417,12 +426,10 @@ export default function MenuPage() {
                         </div>
                       )}
                     </article>
-                  ))
-                )}
-              </div>
-            </section>
-          ))}
-        </div>
+                ))
+              )}
+            </div>
+          </section>
       )}
 
       {notice && (
@@ -438,10 +445,7 @@ export default function MenuPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => {
-                  setProductForm(null);
-                  setEditingProduct(null);
-                }}
+                onClick={closeProductForm}
                 className="grid size-9 cursor-pointer place-items-center rounded-full border border-[var(--foreground)]/10 text-[var(--foreground)]"
                 aria-label={tc("close")}
               >
@@ -476,32 +480,54 @@ export default function MenuPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
-                    {t("price")} ({tc("currency")})
+              <div>
+                <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
+                  {t("price")} ({tc("currency")})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={productForm.price}
+                  onChange={(event) => setProductForm({ ...productForm, price: event.target.value })}
+                  className={inputClassName}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
+                  {t("image")}
+                </label>
+                <div className="flex items-center gap-3">
+                  {productForm.imagePreview || editingProduct?.image_url ? (
+                    <Image
+                      src={productForm.imagePreview ?? editingProduct?.image_url ?? ""}
+                      alt={productForm.name}
+                      width={64}
+                      height={64}
+                      unoptimized
+                      className="size-16 shrink-0 rounded-2xl object-cover"
+                    />
+                  ) : (
+                    <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-[var(--surface-color)] text-[var(--foreground)]/40">
+                      <MdImage size={26} />
+                    </span>
+                  )}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--foreground)]/10 px-3 py-2 text-xs font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)]">
+                    <MdUpload size={16} />
+                    {t("uploadImage")}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(event) => {
+                        handleFormImageChange(event.target.files?.[0]);
+                        event.target.value = "";
+                      }}
+                    />
                   </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={productForm.price}
-                    onChange={(event) => setProductForm({ ...productForm, price: event.target.value })}
-                    className={inputClassName}
-                  />
                 </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
-                    {t("preparationTime")}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={productForm.preparationTime}
-                    onChange={(event) => setProductForm({ ...productForm, preparationTime: event.target.value })}
-                    className={inputClassName}
-                  />
-                </div>
+                <p className="mt-1.5 text-xs leading-6 text-[var(--foreground)]/50">{t("imageHint")}</p>
               </div>
 
               <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-[var(--foreground)]">
@@ -513,10 +539,6 @@ export default function MenuPage() {
                 />
                 {t("available")}
               </label>
-
-              <p className="text-xs leading-6 text-[var(--foreground)]/50">
-                {t("imageHint")} {t("uploadImage")}
-              </p>
 
               {formError && (
                 <p className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600">
@@ -535,10 +557,7 @@ export default function MenuPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setProductForm(null);
-                    setEditingProduct(null);
-                  }}
+                  onClick={closeProductForm}
                   className="flex-1 cursor-pointer rounded-full border border-[var(--foreground)]/10 py-3 text-sm font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)]"
                 >
                   {tc("cancel")}
