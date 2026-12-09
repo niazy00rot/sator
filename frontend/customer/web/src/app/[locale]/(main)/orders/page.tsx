@@ -100,6 +100,7 @@ export default function OrdersPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [error, setError] = useState("");
 
   const priceFormatter = new Intl.NumberFormat(locale, {
@@ -121,6 +122,7 @@ export default function OrdersPage() {
       try {
         const response = await apiFetch(
           `/api/orders/mine?page=${page}&page_size=${pageSize}`,
+          { redirectOnUnauthenticated: false },
         );
         if (!response.ok) {
           throw new Error(t("loadError"));
@@ -134,13 +136,14 @@ export default function OrdersPage() {
         if (active) {
           setOrders(payload.items);
           setTotal(payload.total);
+          setIsAuthenticated(true);
         }
       } catch (caughtError) {
-        console.error("Failed to load customer orders:", caughtError);
-        // A 401 is redirected to login centrally by apiFetch.
         if (caughtError instanceof ApiError && caughtError.status === 401) {
+          if (active) setIsAuthenticated(false);
           return;
         }
+        console.error("Failed to load customer orders:", caughtError);
         if (active) {
           if (caughtError instanceof ApiError && caughtError.status === 403) {
             dispatchAuthChanged();
@@ -191,6 +194,23 @@ export default function OrdersPage() {
           >
             {error}
           </p>
+        ) : isAuthenticated === false ? (
+          <section className="mt-8 rounded-3xl border border-[var(--foreground)]/8 bg-[var(--surface-color)]/35 px-6 py-12 text-center">
+            <MdReceiptLong
+              size={42}
+              className="mx-auto text-[var(--primary-color)]"
+              aria-hidden="true"
+            />
+            <p className="mt-4 text-[var(--foreground)]/65">
+              {t("loginRequired")}
+            </p>
+            <Link
+              href="/login"
+              className="mt-6 inline-flex h-11 items-center rounded-full bg-[var(--primary-color)] px-5 text-sm font-bold text-white"
+            >
+              {t("login")}
+            </Link>
+          </section>
         ) : orders.length === 0 ? (
           <section className="mt-8 rounded-3xl border border-[var(--foreground)]/8 bg-[var(--surface-color)]/35 px-6 py-12 text-center">
             <MdReceiptLong
