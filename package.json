@@ -1,0 +1,19 @@
+{
+  "name": "sator",
+  "private": true,
+  "scripts": {
+    "dev:customer": "npm run dev --prefix frontend/customer/web -- --port 3000",
+    "dev:restaurant": "npm run dev --prefix frontend/restaurant -- --port 3001",
+    "dev:admin": "npm run dev --prefix frontend/admin -- --port 3002",
+
+    "dev:customer-mobile": "npx expo start --port 8081 --project-dir frontend/customer/mobile",
+    "dev:delivery-mobile": "npx expo start --port 8082 --project-dir frontend/delivery/mobile",
+
+    "dev:backend": "cd backend && go run ./cmd/api",
+
+    "dev:all": "concurrently -k -n CUSTOMER,RESTAURANT,ADMIN,CUSTOMER-MOBILE,DELIVERY-MOBILE,BACKEND -c blue,green,magenta,cyan,yellow,red \"npm run dev:customer\" \"npm run dev:restaurant\" \"npm run dev:admin\" \"npm run dev:customer-mobile\" \"npm run dev:delivery-mobile\" \"npm run dev:backend\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}

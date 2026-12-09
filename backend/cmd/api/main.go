@@ -22,16 +22,8 @@ import (
 )
 
 func main() {
-	// Load .env first so JWT_SECRET (and the DB settings below) can live
-	// there. Shell variables still win: godotenv never overwrites
-	// variables that are already set.
 	_ = godotenv.Load(".env")
 
-	// Fail fast when JWT_SECRET is missing: without it every auth request
-	// 500s. A short secret only gets a loud warning and the server still
-	// starts: the secret's length on Render is unknown, and refusing to boot
-	// there would take the production API down. Rotate it to 32+ random
-	// characters when possible.
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
 		log.Fatal("JWT_SECRET environment variable is required")
@@ -61,8 +53,6 @@ func main() {
 	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, passwordResetRepo, roleRepo)
 	authzSvc := service.NewAuthorizationService(authzRepo)
 
-	// Used by the auth middleware: every authenticated request re-checks
-	// that the token's user still exists and is active.
 	userLoader := func(ctx context.Context, id uuid.UUID) (bool, bool, error) {
 		user, err := userRepo.FindByID(ctx, id)
 		if err != nil {
@@ -74,8 +64,6 @@ func main() {
 		return user.IsActive, true, nil
 	}
 
-	// Purge refresh tokens that can never be used again: once at startup,
-	// then every hour in the background.
 	purgeRefreshTokens := func() {
 		deleted, err := authSvc.PurgeExpiredRefreshTokens(context.Background())
 		if err != nil {
@@ -93,8 +81,6 @@ func main() {
 		}
 	}()
 
-	// Image upload is optional: without the Cloudinary env vars
-	// the server still starts, and image endpoints answer 503.
 	uploader, err := service.NewCloudinaryUploaderFromEnv()
 	if err != nil {
 		log.Printf("WARNING: image upload disabled: %v", err)
