@@ -12,14 +12,8 @@ import (
 	"sator.local/backend/internal/repository"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
-)
-
-const (
-	RestaurantStatusPending   = "pending"
-	RestaurantStatusApproved  = "approved"
-	RestaurantStatusRejected  = "rejected"
-	RestaurantStatusSuspended = "suspended"
 )
 
 func canManage(a *Actor, r *models.Restaurant, primaryRestaurantID uuid.UUID) bool {
@@ -67,26 +61,67 @@ func (s *RestaurantService) canManage(ctx context.Context, actor *Actor, r *mode
 }
 
 func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.CreateRestaurantRequest) (*models.Restaurant, error) {
-	ownerID, err := s.resolveCreateOwner(ctx, actor, req.OwnerID)
-	if err != nil {
-		return nil, err
-	}
-
-	// One restaurant per owner: the check runs against the effective
-	// owner, so an admin cannot give a second restaurant to an owner
-	// who already has one.
-	_, err = s.repo.FindPrimaryByOwner(ctx, ownerID)
-	if err == nil {
-		return nil, fmt.Errorf("%w: a restaurant account can only have one restaurant", ErrConflict)
-	}
-	if !errors.Is(err, repository.ErrNotFound) {
-		return nil, mapRepoErr(err)
-	}
-
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: name is required", ErrInvalidInput)
 	}
+	location := strings.TrimSpace(req.Location)
+	if location == "" {
+		location = strings.Trim(strings.Join([]string{
+			strings.TrimSpace(req.Area),
+			strings.TrimSpace(req.Street),
+		}, ", "), ", ")
+	}
+	if location == "" {
+		return nil, fmt.Errorf("%w: location is required", ErrInvalidInput)
+	}
+
+	var owner *models.User
+	ownerID := actor.UserID
+	restaurantEmail := req.Email
+	if actor.IsAdmin {
+		if req.Email == nil {
+			return nil, fmt.Errorf("%w: email is required", ErrInvalidInput)
+		}
+		email, err := validateAdminEmail(*req.Email)
+		if err != nil {
+			return nil, err
+		}
+		if err := validatePassword(req.Password); err != nil {
+			return nil, err
+		}
+		existing, err := s.users.FindByEmail(ctx, email)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) && !errors.Is(err, repository.ErrNotFound) {
+			return nil, err
+		}
+		if existing != nil {
+			return nil, ErrEmailAlreadyExists
+		}
+		roleID, err := s.roles.FindIDByName(ctx, "restaurant_owner")
+		if err != nil {
+			return nil, err
+		}
+		passwordHash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+		if err != nil {
+			return nil, err
+		}
+		owner = &models.User{
+			Name:         name,
+			Email:        email,
+			PasswordHash: string(passwordHash),
+			Phone:        strings.TrimSpace(req.Phone),
+			RoleID:       roleID,
+			IsActive:     true,
+		}
+		restaurantEmail = &email
+	} else {
+		if _, err := s.repo.FindPrimaryByOwner(ctx, ownerID); err == nil {
+			return nil, fmt.Errorf("%w: a restaurant account can only have one restaurant", ErrConflict)
+		} else if !errors.Is(err, repository.ErrNotFound) {
+			return nil, mapRepoErr(err)
+		}
+	}
+
 	r := &models.Restaurant{
 		OwnerID:        ownerID,
 		Name:           name,
@@ -94,75 +129,43 @@ func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.Cre
 		LogoURL:        req.LogoURL,
 		CoverImageURL:  req.CoverImageURL,
 		Phone:          strings.TrimSpace(req.Phone),
-		Email:          req.Email,
-		Status:         RestaurantStatusPending,
+		Email:          restaurantEmail,
 		City:           strings.TrimSpace(req.City),
 		Area:           strings.TrimSpace(req.Area),
 		Street:         strings.TrimSpace(req.Street),
+		Location:       location,
 		BuildingNumber: req.BuildingNumber,
 		Latitude:       req.Latitude,
 		Longitude:      req.Longitude,
 	}
-	if err := s.repo.Create(ctx, r, req.CategoryIDs); err != nil {
+	var err error
+	if owner != nil {
+		err = s.repo.CreateWithOwner(ctx, owner, r, req.CategoryIDs)
+	} else {
+		err = s.repo.Create(ctx, r, req.CategoryIDs)
+	}
+	if err != nil {
 		return nil, mapRepoErr(err)
 	}
 	return s.get(ctx, r.ID)
 }
 
-// resolveCreateOwner decides whose restaurant is being created. An admin
-// may create one for a chosen owner, or for themself when no owner is
-// given (today's behavior). A restaurant owner may only pass their own id
-// (or omit it); anyone else's id is a 403.
-func (s *RestaurantService) resolveCreateOwner(ctx context.Context, actor Actor, ownerID *uuid.UUID) (uuid.UUID, error) {
-	if ownerID == nil {
-		return actor.UserID, nil
-	}
-	if !actor.IsAdmin {
-		if *ownerID != actor.UserID {
-			return uuid.Nil, ErrForbidden
-		}
-		return actor.UserID, nil
-	}
-	owner, err := s.users.FindByID(ctx, *ownerID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return uuid.Nil, ErrNotFound
-		}
-		return uuid.Nil, err
-	}
-	role, err := s.roles.FindByID(ctx, owner.RoleID)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	if role.Name != "restaurant_owner" {
-		return uuid.Nil, fmt.Errorf("%w: owner_id must belong to a restaurant owner", ErrInvalidInput)
-	}
-	return owner.ID, nil
-}
-
-func (s *RestaurantService) GetByID(ctx context.Context, id uuid.UUID, actor *Actor) (*models.Restaurant, bool, error) {
+func (s *RestaurantService) GetByID(ctx context.Context, id uuid.UUID) (*models.Restaurant, error) {
 	r, err := s.get(ctx, id)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	manage, err := s.canManage(ctx, actor, r)
-	if err != nil {
-		return nil, false, err
-	}
-	if !manage && r.Status != RestaurantStatusApproved {
-		return nil, false, ErrNotFound
-	}
-	return r, manage, nil
+	return r, nil
 }
 
-func (s *RestaurantService) List(ctx context.Context, q dto.RestaurantListQuery, actor *Actor) ([]models.Restaurant, int64, error) {
+func (s *RestaurantService) List(ctx context.Context, q dto.RestaurantListQuery) ([]models.Restaurant, int64, error) {
 	offset, limit := q.Offset(), q.PageSize
 	if q.All {
 		offset, limit = 0, 0
 	}
 
 	f := repository.RestaurantFilter{
-		City: q.City, Area: q.Area, Query: q.Q, IsOpen: q.IsOpen,
+		City: q.City, Area: q.Area, Query: q.Q,
 		Offset: offset, Limit: limit,
 	}
 	if q.CategoryID != "" {
@@ -171,11 +174,6 @@ func (s *RestaurantService) List(ctx context.Context, q dto.RestaurantListQuery,
 			return nil, 0, fmt.Errorf("%w: category_id must be a UUID", ErrInvalidInput)
 		}
 		f.CategoryID = &id
-	}
-	if actor != nil && actor.IsAdmin {
-		f.Status = q.Status
-	} else {
-		f.Status = RestaurantStatusApproved
 	}
 	items, total, err := s.repo.List(ctx, f)
 	return items, total, mapRepoErr(err)
@@ -219,6 +217,16 @@ func (s *RestaurantService) Update(ctx context.Context, id uuid.UUID, actor Acto
 	setTrimmed(&r.City, req.City)
 	setTrimmed(&r.Area, req.Area)
 	setTrimmed(&r.Street, req.Street)
+	locationUpdated := false
+	if req.Location != nil {
+		if location := strings.TrimSpace(*req.Location); location != "" {
+			r.Location = location
+			locationUpdated = true
+		}
+	}
+	if !locationUpdated && (req.Area != nil || req.Street != nil) {
+		r.Location = strings.Trim(strings.Join([]string{r.Area, r.Street}, ", "), ", ")
+	}
 	if req.Description != nil {
 		r.Description = req.Description
 	}
@@ -241,51 +249,6 @@ func (s *RestaurantService) Update(ctx context.Context, id uuid.UUID, actor Acto
 		r.Longitude = req.Longitude
 	}
 	if err := s.repo.Update(ctx, r, req.CategoryIDs); err != nil {
-		return nil, mapRepoErr(err)
-	}
-	return s.get(ctx, id)
-}
-
-func (s *RestaurantService) SetOpen(ctx context.Context, id uuid.UUID, actor Actor, open bool) (*models.Restaurant, error) {
-	r, err := s.get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	manage, err := s.canManage(ctx, &actor, r)
-	if err != nil {
-		return nil, err
-	}
-	if !manage {
-		return nil, ErrForbidden
-	}
-	if open && r.Status != RestaurantStatusApproved {
-		return nil, fmt.Errorf("%w: restaurant must be approved before it can open", ErrConflict)
-	}
-	r.IsOpen = open
-	if err := s.repo.Update(ctx, r, nil); err != nil {
-		return nil, mapRepoErr(err)
-	}
-	return s.get(ctx, id)
-}
-
-func (s *RestaurantService) UpdateStatus(ctx context.Context, id uuid.UUID, actor Actor, req dto.UpdateRestaurantStatusRequest) (*models.Restaurant, error) {
-	if !actor.IsAdmin {
-		return nil, ErrForbidden
-	}
-	r, err := s.get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if req.Status != nil {
-		r.Status = *req.Status
-		if r.Status != RestaurantStatusApproved {
-			r.IsOpen = false
-		}
-	}
-	if req.CommissionRate != nil {
-		r.CommissionRate = *req.CommissionRate
-	}
-	if err := s.repo.Update(ctx, r, nil); err != nil {
 		return nil, mapRepoErr(err)
 	}
 	return s.get(ctx, id)

@@ -31,12 +31,6 @@ func orderableRestaurant(ctx context.Context, restaurants *repository.Restaurant
 	if err != nil {
 		return nil, mapRepoErr(err)
 	}
-	if r.Status != RestaurantStatusApproved {
-		return nil, fmt.Errorf("%w: restaurant is not approved", ErrConflict)
-	}
-	if !r.IsOpen {
-		return nil, fmt.Errorf("%w: restaurant is closed", ErrConflict)
-	}
 	return r, nil
 }
 

@@ -6,7 +6,7 @@ import { MdReceiptLong, MdRestaurantMenu, MdStore, MdTrendingUp } from "react-ic
 
 import { Link } from "@/i18n/navigation";
 import { useRestaurant } from "@/lib/restaurant-context";
-import { ApiError, listRestaurantOrders, setRestaurantOpen, type Order } from "@/lib/api";
+import { listRestaurantOrders, type Order } from "@/lib/api";
 import { formatDateTime, formatPrice, isToday } from "@/lib/format";
 import OrderStatusBadge from "@/components/shared/OrderStatusBadge";
 
@@ -22,8 +22,6 @@ export default function DashboardPage() {
   const [totalOrders, setTotalOrders] = useState(0);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState("");
-  const [isTogglingOpen, setIsTogglingOpen] = useState(false);
-  const [toggleError, setToggleError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -70,24 +68,6 @@ export default function DashboardPage() {
     .filter((o) => o.status === "DELIVERED")
     .reduce((sum, o) => sum + o.total, 0);
   const recentOrders = orders.slice(0, 5);
-
-  const handleToggleOpen = async () => {
-    if (!restaurant) return;
-    setIsTogglingOpen(true);
-    setToggleError("");
-    try {
-      await setRestaurantOpen(restaurant.id, !restaurant.is_open);
-      await refreshRestaurants();
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409) {
-        setToggleError(t("notApprovedWarning"));
-      } else {
-        setToggleError(caught instanceof Error ? caught.message : tc("loadError"));
-      }
-    } finally {
-      setIsTogglingOpen(false);
-    }
-  };
 
   const stats = [
     { label: t("totalOrders"), value: totalOrders, icon: MdReceiptLong },
@@ -140,30 +120,7 @@ export default function DashboardPage() {
             {restaurant.name} — {t("subtitle")}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <span
-            className={`rounded-full px-3 py-1.5 text-xs font-black ${
-              restaurant.is_open
-                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                : "bg-black/10 text-[var(--foreground)]/70"
-            }`}
-          >
-            {restaurant.is_open ? t("openNow") : t("closed")}
-          </span>
-          <button
-            type="button"
-            onClick={() => void handleToggleOpen()}
-            disabled={isTogglingOpen}
-            className="cursor-pointer rounded-full bg-[var(--primary-color)] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
-          >
-            {restaurant.is_open ? t("closeRestaurant") : t("openRestaurant")}
-          </button>
-        </div>
       </div>
-
-      {toggleError && (
-        <p className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600">{toggleError}</p>
-      )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map((stat) => {

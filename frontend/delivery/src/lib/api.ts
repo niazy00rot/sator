@@ -193,6 +193,7 @@ export type Restaurant = {
   name: string;
   phone: string;
   city: string;
+  location: string;
   area: string;
   street: string;
   building_number: string | null;

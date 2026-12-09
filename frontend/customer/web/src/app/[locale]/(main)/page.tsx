@@ -20,7 +20,7 @@ import { Link } from "@/i18n/navigation";
 const restaurantCategories = [
   { key: "burgers", Icon: MdFastfood },
   { key: "pizza", Icon: MdLocalPizza },
-  { key: "pasta", Icon: MdRestaurant },
+  { key: "paste", Icon: MdRestaurant },
   { key: "grills", Icon: MdOutdoorGrill },
   { key: "seafood", Icon: MdSetMeal },
   { key: "desserts", Icon: MdIcecream },

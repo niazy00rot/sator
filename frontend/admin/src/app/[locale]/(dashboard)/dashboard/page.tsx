@@ -25,7 +25,6 @@ export default function DashboardPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [totalOrders, setTotalOrders] = useState(0);
   const [totalRestaurants, setTotalRestaurants] = useState(0);
-  const [pendingRestaurants, setPendingRestaurants] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -39,16 +38,14 @@ export default function DashboardPage() {
         // The backend has no dashboard-stats endpoint: totals come from
         // the paginated list endpoints (totals are exact; the revenue and
         // today/active breakdowns cover the most recent 100 orders).
-        const [ordersPage, restaurantsPage, pendingPage] = await Promise.all([
+        const [ordersPage, restaurantsPage] = await Promise.all([
           listAllOrders(undefined, 1, 100),
           listRestaurants({ all: true, pageSize: 100 }),
-          listRestaurants({ status: "pending", all: true, pageSize: 100 }),
         ]);
         if (!active) return;
         setOrders(ordersPage.items);
         setTotalOrders(ordersPage.total);
         setTotalRestaurants(restaurantsPage.total);
-        setPendingRestaurants(pendingPage.total);
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : tc("loadError"));
       } finally {
@@ -71,7 +68,6 @@ export default function DashboardPage() {
 
   const stats = [
     { label: t("totalRestaurants"), value: totalRestaurants, icon: MdStore },
-    { label: t("pendingApprovals"), value: pendingRestaurants, icon: MdStore },
     { label: t("totalOrders"), value: totalOrders, icon: MdReceiptLong },
     { label: t("todayOrders"), value: todayOrders.length, icon: MdTrendingUp },
     { label: t("activeOrders"), value: activeOrders.length, icon: MdReceiptLong },
@@ -112,15 +108,6 @@ export default function DashboardPage() {
           );
         })}
       </div>
-
-      {pendingRestaurants > 0 && (
-        <Link
-          href="/restaurants?status=pending"
-          className="block rounded-3xl border border-amber-500/30 bg-amber-500/10 px-5 py-4 text-sm font-bold text-amber-700 transition-colors hover:border-amber-500/60 dark:text-amber-300"
-        >
-          {t("pendingApprovalsCallout", { count: pendingRestaurants })}
-        </Link>
-      )}
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <section className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">

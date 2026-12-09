@@ -172,7 +172,10 @@ export default function DeliveryDetailScreen() {
   const address = [order.delivery_street, order.delivery_area, order.delivery_city]
     .filter(Boolean)
     .join(sep);
-  const restaurantAddress = [restaurant.street, restaurant.area, restaurant.city]
+  const restaurantAddress = [
+    restaurant.location || [restaurant.street, restaurant.area].filter(Boolean).join(sep),
+    restaurant.city,
+  ]
     .filter(Boolean)
     .join(sep);
   const timelineTime: Partial<Record<OrderStatus, string | null>> = {

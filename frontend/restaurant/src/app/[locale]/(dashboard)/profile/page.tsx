@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 
@@ -11,38 +11,33 @@ import {
   createRestaurant,
   deleteRestaurantCover,
   deleteRestaurantLogo,
-  setRestaurantOpen,
+  listRestaurantCategories,
   updateRestaurant,
   uploadRestaurantCover,
   uploadRestaurantLogo,
   validateImageFile,
   type UpdateRestaurantInput,
+  type RestaurantCategory,
 } from "@/lib/api";
+
+const CATEGORY_ORDER = ["burgers", "pizza", "paste", "grills", "seafood", "desserts"] as const;
 
 type FormState = {
   name: string;
   description: string;
   phone: string;
-  email: string;
   city: string;
-  area: string;
-  street: string;
-  buildingNumber: string;
-  logoUrl: string;
-  coverImageUrl: string;
+  location: string;
+  categoryId: string;
 };
 
 const emptyForm: FormState = {
   name: "",
   description: "",
   phone: "",
-  email: "",
   city: "",
-  area: "",
-  street: "",
-  buildingNumber: "",
-  logoUrl: "",
-  coverImageUrl: "",
+  location: "",
+  categoryId: "",
 };
 
 export default function ProfilePage() {
@@ -51,8 +46,10 @@ export default function ProfilePage() {
   const { restaurant, isLoading, error: contextError, refreshRestaurants } = useRestaurant();
 
   const [form, setForm] = useState<FormState | null>(null);
+  const [categories, setCategories] = useState<RestaurantCategory[]>([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
+  const [categoriesError, setCategoriesError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [isTogglingOpen, setIsTogglingOpen] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [uploadingImage, setUploadingImage] = useState<"logo" | "cover" | null>(null);
@@ -63,6 +60,39 @@ export default function ProfilePage() {
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordNotice, setPasswordNotice] = useState("");
+  const categoryLabels: Record<string, string> = {
+    burgers: t("category_burgers"),
+    pizza: t("category_pizza"),
+    paste: t("category_paste"),
+    grills: t("category_grills"),
+    seafood: t("category_seafood"),
+    desserts: t("category_desserts"),
+  };
+
+  useEffect(() => {
+    let active = true;
+    const fetchCategories = async () => {
+      try {
+        const result = await listRestaurantCategories();
+        const ordered = CATEGORY_ORDER.map((name) => result.find((category) => category.name === name));
+        if (ordered.some((category) => category === undefined)) {
+          throw new Error(t("categoriesUnavailable"));
+        }
+        if (active) {
+          setCategories(ordered.filter((category): category is RestaurantCategory => category !== undefined));
+        }
+      } catch (caught) {
+        if (active) setCategoriesError(caught instanceof Error ? caught.message : t("categoriesLoadError"));
+      } finally {
+        if (active) setIsLoadingCategories(false);
+      }
+    };
+
+    void fetchCategories();
+    return () => {
+      active = false;
+    };
+  }, [t]);
 
   const formValue: FormState =
     form ??
@@ -71,13 +101,9 @@ export default function ProfilePage() {
           name: restaurant.name,
           description: restaurant.description ?? "",
           phone: restaurant.phone,
-          email: restaurant.email ?? "",
           city: restaurant.city,
-          area: restaurant.area,
-          street: restaurant.street,
-          buildingNumber: restaurant.building_number ?? "",
-          logoUrl: restaurant.logo_url ?? "",
-          coverImageUrl: restaurant.cover_image_url ?? "",
+          location: restaurant.location,
+          categoryId: restaurant.categories[0]?.id ?? "",
         }
       : emptyForm);
 
@@ -90,22 +116,22 @@ export default function ProfilePage() {
     setError("");
     setNotice("");
     try {
+      if (!formValue.categoryId) {
+        setError(categoriesError || t("chooseCategory"));
+        return;
+      }
       if (restaurant) {
         const input: UpdateRestaurantInput = {
           name: formValue.name.trim() || undefined,
-          description: formValue.description.trim() || null,
+          description: formValue.description.trim(),
           phone: formValue.phone.trim() || undefined,
-          email: formValue.email.trim() || null,
           city: formValue.city.trim() || undefined,
-          area: formValue.area.trim() || undefined,
-          street: formValue.street.trim() || undefined,
-          building_number: formValue.buildingNumber.trim() || null,
-          logo_url: formValue.logoUrl.trim() || null,
-          cover_image_url: formValue.coverImageUrl.trim() || null,
+          location: formValue.location.trim() || undefined,
+          category_ids: [formValue.categoryId],
         };
         await updateRestaurant(restaurant.id, input);
       } else {
-        if (!formValue.name.trim() || !formValue.phone.trim() || !formValue.city.trim() || !formValue.area.trim() || !formValue.street.trim()) {
+        if (!formValue.name.trim() || !formValue.phone.trim() || !formValue.city.trim() || !formValue.location.trim()) {
           setError(t("missingFields"));
           return;
         }
@@ -113,11 +139,9 @@ export default function ProfilePage() {
           name: formValue.name.trim(),
           phone: formValue.phone.trim(),
           city: formValue.city.trim(),
-          area: formValue.area.trim(),
-          street: formValue.street.trim(),
+          location: formValue.location.trim(),
           description: formValue.description.trim() || undefined,
-          email: formValue.email.trim() || undefined,
-          building_number: formValue.buildingNumber.trim() || undefined,
+          category_ids: [formValue.categoryId],
         });
       }
       setNotice(t("saved"));
@@ -127,25 +151,6 @@ export default function ProfilePage() {
       setError(caught instanceof Error ? caught.message : tc("loadError"));
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleToggleOpen = async () => {
-    if (!restaurant) return;
-    setIsTogglingOpen(true);
-    setError("");
-    setNotice("");
-    try {
-      await setRestaurantOpen(restaurant.id, !restaurant.is_open);
-      await refreshRestaurants();
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409) {
-        setError(t("notApprovedWarning"));
-      } else {
-        setError(caught instanceof Error ? caught.message : tc("loadError"));
-      }
-    } finally {
-      setIsTogglingOpen(false);
     }
   };
 
@@ -331,13 +336,6 @@ export default function ProfilePage() {
     );
   }
 
-  const statusLabels: Record<string, string> = {
-    pending: t("statuses.pending"),
-    approved: t("statuses.approved"),
-    rejected: t("statuses.rejected"),
-    suspended: t("statuses.suspended"),
-  };
-
   return (
     <div className="space-y-6">
       <div>
@@ -360,37 +358,6 @@ export default function ProfilePage() {
       )}
 
       {restaurant && (
-        <div className="flex flex-wrap items-center gap-4 rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 dark:border-white/8">
-          <div className="flex-1">
-            <p className="text-sm font-bold text-[var(--foreground)]/60">{t("status")}</p>
-            <p className="mt-1 text-lg font-black text-[var(--foreground)]">
-              {statusLabels[restaurant.status] ?? restaurant.status}
-              {" · "}
-              {restaurant.is_open ? t("open") : t("closed")}
-            </p>
-            {restaurant.status !== "approved" && (
-              <p className="mt-2 text-xs leading-6 text-amber-700 dark:text-amber-300">
-                {t("notApprovedWarning")}
-              </p>
-            )}
-            {restaurant.commission_rate != null && (
-              <p className="mt-1 text-xs text-[var(--foreground)]/50">
-                {t("commissionRate")}: {restaurant.commission_rate}%
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            disabled={isTogglingOpen}
-            onClick={() => void handleToggleOpen()}
-            className="cursor-pointer rounded-full bg-[var(--primary-color)] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
-          >
-            {restaurant.is_open ? t("closed") : t("open")}
-          </button>
-        </div>
-      )}
-
-      {restaurant && (
         <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
           <div className="grid gap-6 sm:grid-cols-2">
             {imageBlock("logo", t("logo"), restaurant.logo_url)}
@@ -403,13 +370,28 @@ export default function ProfilePage() {
         <div className="grid gap-4 sm:grid-cols-2">
           {field(t("name"), "name")}
           {field(t("phone"), "phone", "", "tel")}
-          {field(t("email"), "email", "", "email")}
           {field(t("city"), "city")}
-          {field(t("area"), "area")}
-          {field(t("street"), "street")}
-          {field(t("buildingNumber"), "buildingNumber")}
-          {field(t("logoUrl"), "logoUrl")}
-          {field(t("coverImageUrl"), "coverImageUrl")}
+          {field(t("location"), "location")}
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("category")}</label>
+            <select
+              value={formValue.categoryId}
+              onChange={(event) => setField("categoryId", event.target.value)}
+              required
+              disabled={isLoadingCategories || categories.length === 0 || categoriesError !== ""}
+              className={inputClassName}
+            >
+              <option value="" disabled>
+                {isLoadingCategories ? t("loadingCategories") : t("chooseCategory")}
+              </option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {categoryLabels[category.name] ?? category.name}
+                </option>
+              ))}
+            </select>
+            {categoriesError && <p className="mt-1 text-xs font-bold text-red-600">{categoriesError}</p>}
+          </div>
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
               {t("description")}
@@ -425,7 +407,7 @@ export default function ProfilePage() {
 
         <button
           type="button"
-          disabled={isSaving}
+          disabled={isSaving || isLoadingCategories || categoriesError !== "" || categories.length === 0}
           onClick={() => void handleSave()}
           className="mt-6 cursor-pointer rounded-full bg-[var(--primary-color)] px-6 py-3 text-sm font-black text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
         >

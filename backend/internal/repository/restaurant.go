@@ -15,8 +15,6 @@ type RestaurantFilter struct {
 	Area       string
 	Query      string
 	CategoryID *uuid.UUID
-	IsOpen     *bool
-	Status     string
 	OwnerID    *uuid.UUID
 	Offset     int
 	Limit      int
@@ -51,6 +49,22 @@ func (r *RestaurantRepository) Create(ctx context.Context, rest *models.Restaura
 	}))
 }
 
+func (r *RestaurantRepository) CreateWithOwner(ctx context.Context, owner *models.User, rest *models.Restaurant, categoryIDs []uuid.UUID) error {
+	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Omit(clause.Associations).Create(owner).Error; err != nil {
+			return err
+		}
+		rest.OwnerID = owner.ID
+		if err := tx.Omit(clause.Associations).Create(rest).Error; err != nil {
+			return err
+		}
+		if len(categoryIDs) == 0 {
+			return nil
+		}
+		return syncCategories(tx, rest, categoryIDs)
+	}))
+}
+
 func (r *RestaurantRepository) FindByID(ctx context.Context, id uuid.UUID) (*models.Restaurant, error) {
 	var rest models.Restaurant
 	err := r.db.WithContext(ctx).Preload("RestaurantCategories").First(&rest, "id = ?", id).Error
@@ -75,9 +89,6 @@ func (r *RestaurantRepository) FindPrimaryByOwner(ctx context.Context, ownerID u
 
 func (r *RestaurantRepository) List(ctx context.Context, f RestaurantFilter) ([]models.Restaurant, int64, error) {
 	q := r.db.WithContext(ctx).Model(&models.Restaurant{})
-	if f.Status != "" {
-		q = q.Where("status = ?", f.Status)
-	}
 	if f.OwnerID != nil {
 		q = q.Where("owner_id = ?", *f.OwnerID)
 	}
@@ -89,9 +100,6 @@ func (r *RestaurantRepository) List(ctx context.Context, f RestaurantFilter) ([]
 	}
 	if f.Query != "" {
 		q = q.Where("name ILIKE ?", "%"+f.Query+"%")
-	}
-	if f.IsOpen != nil {
-		q = q.Where("is_open = ?", *f.IsOpen)
 	}
 	if f.CategoryID != nil {
 		sub := r.db.Table("restaurant_category_links").

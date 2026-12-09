@@ -199,10 +199,8 @@ export type Restaurant = {
   cover_image_url: string | null;
   phone: string;
   email: string | null;
-  status: string;
-  is_open: boolean;
-  commission_rate?: number | null;
   city: string;
+  location: string;
   area: string;
   street: string;
   building_number: string | null;
@@ -365,11 +363,13 @@ export type UpdateRestaurantInput = {
   phone?: string;
   email?: string | null;
   city?: string;
+  location?: string;
   area?: string;
   street?: string;
   building_number?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  category_ids?: string[];
 };
 
 export async function updateRestaurant(id: string, input: UpdateRestaurantInput): Promise<Restaurant> {
@@ -379,19 +379,11 @@ export async function updateRestaurant(id: string, input: UpdateRestaurantInput)
   });
 }
 
-export async function setRestaurantOpen(id: string, isOpen: boolean): Promise<Restaurant> {
-  return apiFetch(`/api/restaurants/${id}/open`, {
-    method: "PATCH",
-    body: JSON.stringify({ is_open: isOpen }),
-  });
-}
-
 export type CreateRestaurantInput = {
   name: string;
   phone: string;
   city: string;
-  area: string;
-  street: string;
+  location: string;
   description?: string;
   email?: string;
   building_number?: string;

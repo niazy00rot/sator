@@ -9,9 +9,9 @@ import { apiRequest, getErrorMessage } from '@/lib/api';
 import { useTheme } from '@/hooks/use-theme';
 
 const categories = [
-  { key: 'burgers', name: 'Burgers', icon: 'fastfood', aliases: ['burger'] },
+  { key: 'burgers', name: 'Burgers', icon: 'fastfood', aliases: ['burgers'] },
   { key: 'pizza', name: 'Pizza', icon: 'local-pizza', aliases: ['pizza'] },
-  { key: 'pasta', name: 'Pasta', icon: 'restaurant', aliases: ['pasta'] },
+  { key: 'paste', name: 'Pasta', icon: 'restaurant', aliases: ['paste'] },
   { key: 'grills', name: 'Grills', icon: 'outdoor-grill', aliases: ['grills'] },
   { key: 'seafood', name: 'Seafood', icon: 'set-meal', aliases: ['seafood'] },
   { key: 'desserts', name: 'Desserts', icon: 'icecream', aliases: ['desserts'] },
@@ -23,8 +23,8 @@ type Restaurant = {
   description?: string | null;
   logo_url?: string | null;
   cover_image_url?: string | null;
-  is_open: boolean;
   city: string;
+  location?: string;
   area: string;
   categories?: { name: string }[];
 };
@@ -111,11 +111,8 @@ export default function RestaurantsScreen() {
                   <View style={[styles.logo, styles.logoFallback]}><Text style={styles.logoIcon}>🍴</Text></View>
                 )}
                 <View style={styles.restaurantDetails}>
-                  <View style={styles.nameRow}>
-                    <Text style={[styles.restaurantName, { color: theme.text, textAlign: 'left' }]}>{restaurant.name}</Text>
-                    <Text style={[styles.openBadge, { color: restaurant.is_open ? Brand.success : Brand.danger }]}>{restaurant.is_open ? 'Open now' : 'Closed'}</Text>
-                  </View>
-                  <Text style={[styles.location, { color: theme.textSecondary, textAlign: 'left' }]}>{[restaurant.area, restaurant.city].filter(Boolean).join(', ')}</Text>
+                  <Text style={[styles.restaurantName, { color: theme.text, textAlign: 'left' }]}>{restaurant.name}</Text>
+                  <Text style={[styles.location, { color: theme.textSecondary, textAlign: 'left' }]}>{[restaurant.location || restaurant.area, restaurant.city].filter(Boolean).join(', ')}</Text>
                   <Text numberOfLines={2} style={[styles.description, { color: theme.textSecondary, textAlign: 'left' }]}>{restaurant.description || 'No description is available.'}</Text>
                 </View>
               </View>
@@ -169,9 +166,7 @@ const styles = StyleSheet.create({
   logoFallback: { backgroundColor: '#FBE2D8', alignItems: 'center', justifyContent: 'center' },
   logoIcon: { fontSize: 25 },
   restaurantDetails: { flex: 1, gap: 5 },
-  nameRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   restaurantName: { flex: 1, fontSize: 16, fontWeight: '900' },
-  openBadge: { fontSize: 11, fontWeight: '800' },
   location: { fontSize: 11, fontWeight: '700' },
   description: { fontSize: 12, lineHeight: 19 },
   emptyText: { textAlign: 'center', lineHeight: 24 },

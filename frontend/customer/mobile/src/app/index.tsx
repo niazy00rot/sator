@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 const restaurantCategories = [
   { key: 'burgers', name: 'Burgers', icon: 'fastfood' },
   { key: 'pizza', name: 'Pizza', icon: 'local-pizza' },
-  { key: 'pasta', name: 'Pasta', icon: 'restaurant' },
+  { key: 'paste', name: 'Pasta', icon: 'restaurant' },
   { key: 'grills', name: 'Grills', icon: 'outdoor-grill' },
   { key: 'seafood', name: 'Seafood', icon: 'set-meal' },
   { key: 'desserts', name: 'Desserts', icon: 'icecream' },

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 
 	"sator.local/backend/internal/dto"
@@ -25,11 +26,7 @@ func (h *RestaurantController) List(c *gin.Context) {
 		return
 	}
 	q.Normalize()
-	actor, ok := h.optional(c)
-	if !ok {
-		return
-	}
-	items, total, err := h.svc.List(c.Request.Context(), q, actor)
+	items, total, err := h.svc.List(c.Request.Context(), q)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -40,7 +37,7 @@ func (h *RestaurantController) List(c *gin.Context) {
 		pageSize = len(items)
 	}
 	c.JSON(http.StatusOK, dto.PageResponse[dto.RestaurantResponse]{
-		Items:    dto.NewRestaurantResponses(items, actor != nil && actor.IsAdmin),
+		Items:    dto.NewRestaurantResponses(items),
 		Page:     q.Page,
 		PageSize: pageSize,
 		Total:    total,
@@ -64,7 +61,7 @@ func (h *RestaurantController) ListMine(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, dto.PageResponse[dto.RestaurantResponse]{
-		Items: dto.NewRestaurantResponses(items, true),
+		Items: dto.NewRestaurantResponses(items),
 		Page:  p.Page, PageSize: p.PageSize, Total: total,
 	})
 }
@@ -74,16 +71,12 @@ func (h *RestaurantController) Get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	actor, ok := h.optional(c)
-	if !ok {
-		return
-	}
-	r, manage, err := h.svc.GetByID(c.Request.Context(), id, actor)
+	r, err := h.svc.GetByID(c.Request.Context(), id)
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, manage))
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r))
 }
 
 func (h *RestaurantController) Create(c *gin.Context) {
@@ -98,10 +91,14 @@ func (h *RestaurantController) Create(c *gin.Context) {
 	}
 	r, err := h.svc.Create(c.Request.Context(), actor, req)
 	if err != nil {
+		if errors.Is(err, service.ErrEmailAlreadyExists) {
+			c.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})
+			return
+		}
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, dto.NewRestaurantResponse(r, true))
+	c.JSON(http.StatusCreated, dto.NewRestaurantResponse(r))
 }
 
 func (h *RestaurantController) Update(c *gin.Context) {
@@ -123,51 +120,7 @@ func (h *RestaurantController) Update(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
-}
-
-func (h *RestaurantController) SetOpen(c *gin.Context) {
-	actor, ok := h.required(c)
-	if !ok {
-		return
-	}
-	id, ok := uuidParam(c, "id")
-	if !ok {
-		return
-	}
-	var req dto.SetOpenRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		bindError(c, err)
-		return
-	}
-	r, err := h.svc.SetOpen(c.Request.Context(), id, actor, *req.IsOpen)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
-}
-
-func (h *RestaurantController) UpdateStatus(c *gin.Context) {
-	actor, ok := h.required(c)
-	if !ok {
-		return
-	}
-	id, ok := uuidParam(c, "id")
-	if !ok {
-		return
-	}
-	var req dto.UpdateRestaurantStatusRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		bindError(c, err)
-		return
-	}
-	r, err := h.svc.UpdateStatus(c.Request.Context(), id, actor, req)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r))
 }
 
 func (h *RestaurantController) Delete(c *gin.Context) {
@@ -209,7 +162,7 @@ func (h *RestaurantController) UploadLogo(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r))
 }
 
 func (h *RestaurantController) DeleteLogo(c *gin.Context) {
@@ -226,7 +179,7 @@ func (h *RestaurantController) DeleteLogo(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r))
 }
 
 // UploadCover handles multipart cover image upload for a restaurant.
@@ -250,7 +203,7 @@ func (h *RestaurantController) UploadCover(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r))
 }
 
 func (h *RestaurantController) DeleteCover(c *gin.Context) {
@@ -267,9 +220,8 @@ func (h *RestaurantController) DeleteCover(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r, true))
+	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r))
 }
-
 
 func (h *RestaurantController) ListCategories(c *gin.Context) {
 	cats, err := h.svc.ListCategories(c.Request.Context())

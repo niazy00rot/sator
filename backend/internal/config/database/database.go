@@ -2,11 +2,11 @@ package database
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"os"
+	"strings"
 )
 
 func ConnectDatabase() (*gorm.DB, error) {
@@ -46,7 +46,10 @@ func ConnectDatabase() (*gorm.DB, error) {
 		}
 	}
 
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	db, err := gorm.Open(postgres.New(postgres.Config{
+		DSN:                  dsn,
+		PreferSimpleProtocol: true,
+	}), &gorm.Config{})
 	if err != nil {
 		return nil, fmt.Errorf("open postgres connection: %w", err)
 	}

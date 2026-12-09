@@ -6,9 +6,9 @@ import { Link } from "@/i18n/navigation";
 import { getApiBaseUrl } from "@/lib/api";
 
 const restaurantCategories = [
-  { key: "burgers", categoryNames: ["burger"], Icon: MdFastfood },
+  { key: "burgers", categoryNames: ["burgers"], Icon: MdFastfood },
   { key: "pizza", categoryNames: ["pizza"], Icon: MdLocalPizza },
-  { key: "pasta", categoryNames: ["pasta"], Icon: MdRestaurant },
+  { key: "paste", categoryNames: ["paste"], Icon: MdRestaurant },
   { key: "grills", categoryNames: ["grills"], Icon: MdOutdoorGrill },
   { key: "seafood", categoryNames: ["seafood"], Icon: MdSetMeal },
   { key: "desserts", categoryNames: ["desserts"], Icon: MdIcecream },
@@ -22,8 +22,8 @@ type Restaurant = {
   description: string | null;
   logo_url: string | null;
   cover_image_url: string | null;
-  is_open: boolean;
   city: string;
+  location?: string;
   area: string;
   categories?: { name: string }[];
 };
@@ -176,9 +176,6 @@ export default async function RestaurantsPage({
                   ) : (
                     <div className="absolute inset-0 bg-gradient-to-br from-[var(--primary-color)]/20 via-[var(--surface-color)] to-[var(--primary-color)]/5" />
                   )}
-                  <span className="absolute end-4 top-4 rounded-full bg-[var(--background)]/90 px-3 py-1.5 text-xs font-extrabold text-[var(--foreground)] backdrop-blur">
-                    {restaurant.is_open ? t("open") : t("closed")}
-                  </span>
                 </div>
 
                 <div className="flex items-start gap-4 p-5 sm:p-6">
@@ -201,7 +198,7 @@ export default async function RestaurantsPage({
                       {restaurant.name}
                     </h3>
                     <p className="mt-1 text-xs font-bold text-[var(--foreground)]/50">
-                      {[restaurant.area, restaurant.city].filter(Boolean).join("، ")}
+                      {[restaurant.location || restaurant.area, restaurant.city].filter(Boolean).join("، ")}
                     </p>
                     <p className="mt-3 line-clamp-2 text-sm leading-6 text-[var(--foreground)]/65">
                       {restaurant.description || t("noDescription")}

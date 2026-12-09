@@ -1,11 +1,3 @@
-// Typed client for the sator Go backend — admin side.
-//
-// Auth is cookie based: POST /api/auth/admin/login sets HttpOnly
-// access/refresh cookies, so every request goes out with
-// `credentials: "include"` and no token is ever stored in JS. The backend
-// also accepts an `Authorization: Bearer` header, but cookies are the
-// primary path.
-
 export class ApiError extends Error {
   status: number;
 
@@ -25,16 +17,8 @@ export function apiBaseUrl(): string {
 
 type ApiInit = Omit<RequestInit, "credentials">;
 
-// ---------- session refresh (single-flight) ----------
-
-// Role-scoped auth endpoints: this app only ever talks to the admin auth
-// namespace, so its cookies/session never collide with the customer or
-// restaurant apps running in the same browser.
 const AUTH_BASE = "/api/auth/admin";
 
-// The access token lives 15 minutes, so a 401 usually just means it
-// expired: refresh once and retry. Concurrent 401s share one in-flight
-// refresh instead of racing each other.
 let refreshPromise: Promise<void> | null = null;
 
 function refreshAccessToken(): Promise<void> {
@@ -48,9 +32,6 @@ function refreshAccessToken(): Promise<void> {
         throw new ApiError(response.status, "Session expired");
       }
     })();
-    // Clear the shared promise once it settles so the next 401 starts a
-    // fresh refresh. The trailing catch swallows the duplicate rejection
-    // of the derived promise (callers await the original).
     void refreshPromise
       .finally(() => {
         refreshPromise = null;
@@ -65,15 +46,8 @@ function redirectToLogin(): void {
   const pathname = window.location.pathname;
   const locale = pathname.split("/")[1] === "ar" ? "ar" : "en";
   const loginPath = `/${locale}/login`;
-  // Already on the login page: there is nowhere to redirect to, and
-  // navigating would reload the page in a loop (e.g. the login page's
-  // own getMe() check failing with no session at all).
   if (pathname === loginPath) return;
   const target = `${loginPath}?next=${encodeURIComponent(`${pathname}${window.location.search}`)}`;
-  // Full-page navigation is deliberate here: the session is dead, so any
-  // in-memory React state must go too. apiFetch is not a component and has
-  // no router, so useRouter().replace() is not available.
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.assign(target);
 }
 
@@ -98,18 +72,22 @@ async function parseResponse<T>(response: Response): Promise<T> {
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const message =
-      payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
-        ? payload.error
-        : `Request failed (HTTP ${response.status})`;
+    const error = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+      ? payload.error
+      : undefined;
+    const details =
+      payload && typeof payload === "object" && "details" in payload && typeof payload.details === "string"
+        ? payload.details
+        : undefined;
+    const message = error === "validation failed" && details
+      ? `${error}: ${details}`
+      : error ?? `Request failed (HTTP ${response.status})`;
     throw new ApiError(response.status, message);
   }
 
   return payload as T;
 }
 
-// A 401 from /api/auth/admin/login means invalid credentials, and retrying a
-// failed refresh just loops — neither ever triggers a refresh.
 function isRefreshable(path: string): boolean {
   return path !== `${AUTH_BASE}/login` && path !== `${AUTH_BASE}/refresh`;
 }
@@ -165,17 +143,21 @@ export type Restaurant = {
   cover_image_url: string | null;
   phone: string;
   email: string | null;
-  status: string;
-  is_open: boolean;
-  commission_rate?: number | null;
   city: string;
+  location: string;
   area: string;
   street: string;
   building_number: string | null;
   latitude: number | null;
   longitude: number | null;
+  categories: RestaurantCategory[];
   created_at: string;
   updated_at: string;
+};
+
+export type RestaurantCategory = {
+  id: string;
+  name: string;
 };
 
 export type OrderItem = {
@@ -231,12 +213,6 @@ export function canAdminCancel(status: string): boolean {
   return status === "PENDING" || status === "ASSIGNED";
 }
 
-// ---------- restaurant statuses (backend/internal/models) ----------
-
-export const RESTAURANT_STATUSES = ["pending", "approved", "rejected", "suspended"] as const;
-
-export type RestaurantStatus = (typeof RESTAURANT_STATUSES)[number];
-
 export type Driver = {
   id: string;
   name: string;
@@ -265,7 +241,6 @@ export async function getMe(): Promise<UserProfile> {
 // ---------- restaurants (admin) ----------
 
 export type ListRestaurantsQuery = {
-  status?: string;
   q?: string;
   city?: string;
   all?: boolean;
@@ -278,11 +253,14 @@ export async function listRestaurants(query: ListRestaurantsQuery = {}): Promise
     page: String(query.page ?? 1),
     page_size: String(query.pageSize ?? 20),
   });
-  if (query.status) params.set("status", query.status);
   if (query.q) params.set("q", query.q);
   if (query.city) params.set("city", query.city);
   if (query.all) params.set("all", "true");
   return apiFetch(`/api/restaurants?${params.toString()}`);
+}
+
+export async function listRestaurantCategories(): Promise<RestaurantCategory[]> {
+  return apiFetch("/api/restaurant-categories");
 }
 
 export async function getRestaurant(id: string): Promise<Restaurant> {
@@ -297,11 +275,13 @@ export type UpdateRestaurantInput = {
   phone?: string;
   email?: string | null;
   city?: string;
+  location?: string;
   area?: string;
   street?: string;
   building_number?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  category_ids?: string[];
 };
 
 export async function updateRestaurant(id: string, input: UpdateRestaurantInput): Promise<Restaurant> {
@@ -313,23 +293,6 @@ export async function updateRestaurant(id: string, input: UpdateRestaurantInput)
 
 export async function deleteRestaurant(id: string): Promise<void> {
   await apiFetch(`/api/restaurants/${id}`, { method: "DELETE" });
-}
-
-export async function updateRestaurantStatus(
-  id: string,
-  input: { status?: string; commission_rate?: number },
-): Promise<Restaurant> {
-  return apiFetch(`/api/restaurants/${id}/status`, {
-    method: "PATCH",
-    body: JSON.stringify(input),
-  });
-}
-
-export async function setRestaurantOpen(id: string, isOpen: boolean): Promise<Restaurant> {
-  return apiFetch(`/api/restaurants/${id}/open`, {
-    method: "PATCH",
-    body: JSON.stringify({ is_open: isOpen }),
-  });
 }
 
 export async function uploadRestaurantLogo(id: string, file: File): Promise<Restaurant> {
@@ -429,19 +392,14 @@ export async function updateAdminUser(id: string, input: UpdateAdminUserInput): 
 // ---------- restaurants (admin) ----------
 
 export type CreateRestaurantInput = {
+  email: string;
+  password: string;
   name: string;
   phone: string;
   city: string;
-  area: string;
-  street: string;
+  location: string;
+  category_ids: string[];
   description?: string;
-  email?: string;
-  building_number?: string;
-  latitude?: number;
-  longitude?: number;
-  logo_url?: string;
-  cover_image_url?: string;
-  owner_id?: string;
 };
 
 export async function createRestaurant(input: CreateRestaurantInput): Promise<Restaurant> {

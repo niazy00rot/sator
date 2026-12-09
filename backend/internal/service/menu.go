@@ -35,9 +35,6 @@ func (s *MenuService) visibleRestaurant(ctx context.Context, id uuid.UUID, actor
 	if err != nil {
 		return nil, false, err
 	}
-	if !manage && r.Status != RestaurantStatusApproved {
-		return nil, false, ErrNotFound
-	}
 	return r, manage, nil
 }
 

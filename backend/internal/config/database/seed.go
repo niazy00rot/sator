@@ -76,7 +76,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 		{Name: "restaurant.create", Description: "Create restaurants"},
 		{Name: "restaurant.update_own", Description: "Update own restaurant"},
 		{Name: "restaurant.delete_own", Description: "Delete own restaurant"},
-		{Name: "restaurant.update_status_own", Description: "Open or close own restaurant"},
 
 		{Name: "restaurant_category.read", Description: "View restaurant categories"},
 
@@ -170,7 +169,6 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 			"restaurant.read",
 			"restaurant.create",
 			"restaurant.update_own",
-			"restaurant.update_status_own",
 			"restaurant_category.read",
 			"menu_category.read",
 			"menu_category.create",
@@ -496,16 +494,14 @@ func seedRestaurants(
 		description := seed.Description
 
 		restaurant := models.Restaurant{
-			OwnerID:        seed.OwnerID,
-			Name:           seed.Name,
-			Description:    &description,
-			Phone:          seed.Phone,
-			Status:         "approved",
-			IsOpen:         true,
-			CommissionRate: 10.00,
-			City:           "Tanta",
-			Area:           "City Center",
-			Street:         seed.Street,
+			OwnerID:     seed.OwnerID,
+			Name:        seed.Name,
+			Description: &description,
+			Phone:       seed.Phone,
+			City:        "Tanta",
+			Location:    seed.Street,
+			Area:        "City Center",
+			Street:      seed.Street,
 		}
 
 		if err := tx.Create(&restaurant).Error; err != nil {

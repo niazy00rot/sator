@@ -11,28 +11,39 @@ import {
   deleteRestaurantCover,
   deleteRestaurantLogo,
   getRestaurant,
-  setRestaurantOpen,
+  listRestaurantCategories,
   updateRestaurant,
-  updateRestaurantStatus,
   uploadRestaurantCover,
   uploadRestaurantLogo,
   type Restaurant,
+  type RestaurantCategory,
   type UpdateRestaurantInput,
 } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
-import RestaurantStatusBadge from "@/components/shared/RestaurantStatusBadge";
 
 const inputClassName =
   "w-full rounded-2xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--foreground)]/35 focus:border-[var(--primary-color)]";
+const CATEGORY_ORDER = ["burgers", "pizza", "paste", "grills", "seafood", "desserts"] as const;
 
 export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/restaurants/[id]">) {
   const t = useTranslations("restaurants");
   const tc = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
+  const categoryLabels: Record<string, string> = {
+    burgers: t("category_burgers"),
+    pizza: t("category_pizza"),
+    paste: t("category_paste"),
+    grills: t("category_grills"),
+    seafood: t("category_seafood"),
+    desserts: t("category_desserts"),
+  };
 
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const [restaurantCategories, setRestaurantCategories] = useState<RestaurantCategory[]>([]);
+  const [categoryId, setCategoryId] = useState("");
+  const [categoriesError, setCategoriesError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -40,18 +51,13 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
   const [isActing, setIsActing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [commissionInput, setCommissionInput] = useState("");
 
   // Edit form state
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
-  const [area, setArea] = useState("");
-  const [street, setStreet] = useState("");
+  const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
-  const [logoUrl, setLogoUrl] = useState("");
-  const [coverUrl, setCoverUrl] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -76,18 +82,10 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
         setRestaurant(result);
         setName(result.name);
         setPhone(result.phone);
-        setEmail(result.email ?? "");
         setCity(result.city);
-        setArea(result.area);
-        setStreet(result.street);
+        setLocation(result.location);
         setDescription(result.description ?? "");
-        setLogoUrl(result.logo_url ?? "");
-        setCoverUrl(result.cover_image_url ?? "");
-        setCommissionInput(
-          result.commission_rate === null || result.commission_rate === undefined
-            ? ""
-            : String(result.commission_rate),
-        );
+        setCategoryId(result.categories[0]?.id ?? "");
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : tc("loadError"));
       } finally {
@@ -100,6 +98,33 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
       active = false;
     };
   }, [restaurantId, t, tc]);
+
+  useEffect(() => {
+    if (!restaurantId) return;
+    let active = true;
+
+    const fetchCategories = async () => {
+      try {
+        const categories = await listRestaurantCategories();
+        const ordered = CATEGORY_ORDER.map((name) => categories.find((category) => category.name === name));
+        if (ordered.some((category) => category === undefined)) {
+          throw new Error(t("categoriesUnavailable"));
+        }
+        if (active) {
+          setRestaurantCategories(ordered.filter((category): category is RestaurantCategory => category !== undefined));
+        }
+      } catch (caught) {
+        if (active) {
+          setCategoriesError(caught instanceof Error ? caught.message : t("categoriesLoadError"));
+        }
+      }
+    };
+
+    void fetchCategories();
+    return () => {
+      active = false;
+    };
+  }, [restaurantId, t]);
 
   const runAction = async (fn: () => Promise<Restaurant | void>, onDone?: (r: Restaurant) => void) => {
     setIsActing(true);
@@ -118,29 +143,13 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
     }
   };
 
-  const handleStatus = (status: string) => {
-    if (!restaurant) return;
-    void runAction(() => updateRestaurantStatus(restaurant.id, { status }));
-  };
-
-  const handleCommission = () => {
-    if (!restaurant) return;
-    const rate = commissionInput.trim() === "" ? undefined : Number(commissionInput);
-    if (rate !== undefined && (Number.isNaN(rate) || rate < 0 || rate > 100)) {
-      setActionError(t("commissionInvalid"));
-      return;
-    }
-    void runAction(() => updateRestaurantStatus(restaurant.id, { commission_rate: rate }));
-  };
-
-  const handleToggleOpen = () => {
-    if (!restaurant) return;
-    void runAction(() => setRestaurantOpen(restaurant.id, !restaurant.is_open));
-  };
-
   const handleSave = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!restaurant) return;
+    if (!categoryId) {
+      setActionError(t("chooseCategory"));
+      return;
+    }
     setIsSaving(true);
     setActionError("");
     setActionSuccess("");
@@ -148,12 +157,9 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
       name: name.trim(),
       phone: phone.trim(),
       city: city.trim(),
-      area: area.trim(),
-      street: street.trim(),
-      description: description.trim() || null,
-      email: email.trim() || null,
-      logo_url: logoUrl.trim() || null,
-      cover_image_url: coverUrl.trim() || null,
+      location: location.trim(),
+      description: description.trim(),
+      category_ids: [categoryId],
     };
     updateRestaurant(restaurant.id, input)
       .then((updated) => {
@@ -223,21 +229,9 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
         <div>
           <h1 className="text-2xl font-black text-[var(--foreground)] sm:text-3xl">{restaurant.name}</h1>
           <p className="mt-1 text-sm text-[var(--foreground)]/60">
-            {restaurant.city}, {restaurant.area} · {restaurant.phone} ·{" "}
+            {restaurant.city}, {restaurant.location} · {restaurant.phone} ·{" "}
             {t("createdAt")}: {formatDateTime(restaurant.created_at, locale)}
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <RestaurantStatusBadge status={restaurant.status} />
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-black ${
-              restaurant.is_open
-                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                : "bg-black/10 text-[var(--foreground)]/70"
-            }`}
-          >
-            {restaurant.is_open ? t("open") : t("closed")}
-          </span>
         </div>
       </div>
 
@@ -247,76 +241,6 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
       {actionSuccess && (
         <p className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm font-bold text-emerald-600">{actionSuccess}</p>
       )}
-
-      {/* Status + commission */}
-      <section className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
-        <h2 className="text-lg font-black text-[var(--foreground)]">{t("approval")}</h2>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {restaurant.status !== "approved" && (
-            <button
-              type="button"
-              disabled={isActing}
-              onClick={() => handleStatus("approved")}
-              className="cursor-pointer rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-black text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-            >
-              {t("approve")}
-            </button>
-          )}
-          {restaurant.status !== "rejected" && (
-            <button
-              type="button"
-              disabled={isActing}
-              onClick={() => handleStatus("rejected")}
-              className="cursor-pointer rounded-full bg-red-500 px-5 py-2.5 text-sm font-black text-white transition-colors hover:bg-red-600 disabled:opacity-60"
-            >
-              {t("reject")}
-            </button>
-          )}
-          {restaurant.status !== "suspended" && (
-            <button
-              type="button"
-              disabled={isActing}
-              onClick={() => handleStatus("suspended")}
-              className="cursor-pointer rounded-full bg-zinc-600 px-5 py-2.5 text-sm font-black text-white transition-colors hover:bg-zinc-700 disabled:opacity-60"
-            >
-              {t("suspend")}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={isActing}
-            onClick={handleToggleOpen}
-            className="cursor-pointer rounded-full border border-[var(--foreground)]/10 bg-[var(--background)] px-5 py-2.5 text-sm font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)] disabled:opacity-60"
-          >
-            {restaurant.is_open ? t("closeRestaurant") : t("openRestaurant")}
-          </button>
-        </div>
-        <div className="mt-4 flex max-w-sm items-end gap-2">
-          <label className="flex-1">
-            <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">
-              {t("commissionRate")}
-            </span>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              step={0.1}
-              value={commissionInput}
-              onChange={(event) => setCommissionInput(event.target.value)}
-              placeholder="0"
-              className={inputClassName}
-            />
-          </label>
-          <button
-            type="button"
-            disabled={isActing}
-            onClick={handleCommission}
-            className="cursor-pointer rounded-full bg-[var(--primary-color)] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
-          >
-            {tc("save")}
-          </button>
-        </div>
-      </section>
 
       {/* Images */}
       <section className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
@@ -382,32 +306,34 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
             <input value={phone} onChange={(e) => setPhone(e.target.value)} required className={inputClassName} />
           </label>
           <label>
-            <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("email")}</span>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" className={inputClassName} />
-          </label>
-          <label>
             <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("city")}</span>
             <input value={city} onChange={(e) => setCity(e.target.value)} required className={inputClassName} />
           </label>
           <label>
-            <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("area")}</span>
-            <input value={area} onChange={(e) => setArea(e.target.value)} required className={inputClassName} />
+            <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("location")}</span>
+            <input value={location} onChange={(e) => setLocation(e.target.value)} required className={inputClassName} />
           </label>
           <label>
-            <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("street")}</span>
-            <input value={street} onChange={(e) => setStreet(e.target.value)} required className={inputClassName} />
+            <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("category")}</span>
+            <select
+              value={categoryId}
+              onChange={(event) => setCategoryId(event.target.value)}
+              required
+              disabled={restaurantCategories.length === 0 || categoriesError !== ""}
+              className={inputClassName}
+            >
+              <option value="" disabled>{t("chooseCategory")}</option>
+              {restaurantCategories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {categoryLabels[category.name] ?? category.name}
+                </option>
+              ))}
+            </select>
+            {categoriesError && <span className="mt-1 block text-xs font-bold text-red-600">{categoriesError}</span>}
           </label>
           <label className="sm:col-span-2">
             <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("description")}</span>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={inputClassName} />
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("logoUrl")}</span>
-            <input value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} className={inputClassName} />
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("coverUrl")}</span>
-            <input value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} className={inputClassName} />
           </label>
           <div className="sm:col-span-2">
             <button

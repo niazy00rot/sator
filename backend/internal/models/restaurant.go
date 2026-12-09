@@ -9,22 +9,20 @@ import (
 
 type Restaurant struct {
 	ID      uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	OwnerID uuid.UUID `gorm:"type:uuid;not null;index" json:"owner_id"`
+	OwnerID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_restaurants_active_owner,where:deleted_at IS NULL" json:"owner_id"`
 	Owner   User      `gorm:"foreignKey:OwnerID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"owner"`
 
-	Name           string  `gorm:"type:varchar(150);not null" json:"name"`
-	Description    *string `gorm:"type:text" json:"description"`
-	LogoURL        *string `gorm:"type:text" json:"logo_url"`
-	LogoPublicID   *string `gorm:"type:varchar(255)" json:"-"`
-	CoverImageURL  *string `gorm:"type:text" json:"cover_image_url"`
-	CoverPublicID  *string `gorm:"type:varchar(255)" json:"-"`
-	Phone          string  `gorm:"type:varchar(20);not null" json:"phone"`
-	Email          *string `gorm:"type:varchar(255)" json:"email"`
-	Status         string  `gorm:"type:varchar(30);not null;default:pending" json:"status"`
-	IsOpen         bool    `gorm:"not null;default:false" json:"is_open"`
-	CommissionRate float64 `gorm:"type:numeric(5,2);not null;default:0" json:"commission_rate"`
+	Name          string  `gorm:"type:varchar(150);not null" json:"name"`
+	Description   *string `gorm:"type:text" json:"description"`
+	LogoURL       *string `gorm:"type:text" json:"logo_url"`
+	LogoPublicID  *string `gorm:"type:varchar(255)" json:"-"`
+	CoverImageURL *string `gorm:"type:text" json:"cover_image_url"`
+	CoverPublicID *string `gorm:"type:varchar(255)" json:"-"`
+	Phone         string  `gorm:"type:varchar(20);not null" json:"phone"`
+	Email         *string `gorm:"type:varchar(255)" json:"email"`
 
 	City           string   `gorm:"type:varchar(100);not null" json:"city"`
+	Location       string   `gorm:"type:text;not null;default:''" json:"location"`
 	Area           string   `gorm:"type:varchar(100);not null" json:"area"`
 	Street         string   `gorm:"type:varchar(255);not null" json:"street"`
 	BuildingNumber *string  `gorm:"type:varchar(30)" json:"building_number"`
