@@ -35,5 +35,5 @@ func main() {
 	}
 
 	log.Println("Database reset completed successfully")
-	log.Println("All tables migrated and default data seeded")
+	log.Println("Database recreated with one admin account")
 }
