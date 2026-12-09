@@ -2,26 +2,36 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { MdChevronLeft, MdChevronRight, MdSearch } from "react-icons/md";
+import { MdAdd, MdChevronLeft, MdChevronRight, MdSearch } from "react-icons/md";
 import { useSearchParams } from "next/navigation";
 
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import {
+  createRestaurant,
   deleteRestaurant,
+  listAdminUsers,
+  listRestaurantCategories,
   listRestaurants,
   RESTAURANT_STATUSES,
   updateRestaurantStatus,
+  type AdminUser,
+  type CreateRestaurantInput,
   type Restaurant,
+  type RestaurantCategory,
 } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import RestaurantStatusBadge from "@/components/shared/RestaurantStatusBadge";
 
 const PAGE_SIZE = 20;
 
+const inputClassName =
+  "w-full rounded-2xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--foreground)]/35 focus:border-[var(--primary-color)]";
+
 function RestaurantsPageInner() {
   const t = useTranslations("restaurants");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialStatus = searchParams.get("status") ?? "";
 
@@ -36,6 +46,28 @@ function RestaurantsPageInner() {
   const [actionError, setActionError] = useState("");
   const [actingId, setActingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Add-restaurant form state
+  const [showForm, setShowForm] = useState(false);
+  const [owners, setOwners] = useState<AdminUser[]>([]);
+  const [ownersLoaded, setOwnersLoaded] = useState(false);
+  const [categories, setCategories] = useState<RestaurantCategory[]>([]);
+  const [formOwnerId, setFormOwnerId] = useState("");
+  const [formName, setFormName] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formCity, setFormCity] = useState("");
+  const [formArea, setFormArea] = useState("");
+  const [formStreet, setFormStreet] = useState("");
+  const [formBuilding, setFormBuilding] = useState("");
+  const [formLatitude, setFormLatitude] = useState("");
+  const [formLongitude, setFormLongitude] = useState("");
+  const [formDescription, setFormDescription] = useState("");
+  const [formLogoUrl, setFormLogoUrl] = useState("");
+  const [formCoverUrl, setFormCoverUrl] = useState("");
+  const [formCategoryIds, setFormCategoryIds] = useState<string[]>([]);
+  const [formError, setFormError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -126,12 +158,224 @@ function RestaurantsPageInner() {
     setPage(1);
   };
 
+  const openAddForm = () => {
+    setFormError("");
+    setShowForm(true);
+    if (!ownersLoaded) {
+      // Owners without a restaurant can't be filtered server-side, so list
+      // all restaurant owners; the backend rejects one that already has
+      // a restaurant and the error is shown below.
+      listAdminUsers({ role: "restaurant_owner", pageSize: 100 })
+        .then((result) => {
+          setOwners(result.items);
+          setOwnersLoaded(true);
+        })
+        .catch((caught: unknown) => {
+          setFormError(caught instanceof Error ? caught.message : tc("loadError"));
+        });
+      listRestaurantCategories()
+        .then((result) => setCategories(result))
+        .catch(() => undefined);
+    }
+  };
+
+  const toggleFormCategory = (id: string) => {
+    setFormCategoryIds((current) =>
+      current.includes(id) ? current.filter((c) => c !== id) : [...current, id],
+    );
+  };
+
+  const handleCreate = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setFormError("");
+    const latitude = formLatitude.trim() === "" ? undefined : Number(formLatitude);
+    const longitude = formLongitude.trim() === "" ? undefined : Number(formLongitude);
+    if ((latitude !== undefined && Number.isNaN(latitude)) || (longitude !== undefined && Number.isNaN(longitude))) {
+      setFormError(tc("loadError"));
+      return;
+    }
+    const input: CreateRestaurantInput = {
+      name: formName.trim(),
+      phone: formPhone.trim(),
+      city: formCity.trim(),
+      area: formArea.trim(),
+      street: formStreet.trim(),
+      description: formDescription.trim() || undefined,
+      email: formEmail.trim() || undefined,
+      building_number: formBuilding.trim() || undefined,
+      latitude,
+      longitude,
+      logo_url: formLogoUrl.trim() || undefined,
+      cover_image_url: formCoverUrl.trim() || undefined,
+      category_ids: formCategoryIds,
+      owner_id: formOwnerId || undefined,
+    };
+    setIsSaving(true);
+    createRestaurant(input)
+      .then((created) => {
+        router.push(`/restaurants/${created.id}`);
+      })
+      .catch((caught: unknown) => {
+        setFormError(caught instanceof Error ? caught.message : tc("loadError"));
+        setIsSaving(false);
+      });
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black text-[var(--foreground)] sm:text-3xl">{t("title")}</h1>
-        <p className="mt-1 text-sm text-[var(--foreground)]/60">{t("subtitle")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-black text-[var(--foreground)] sm:text-3xl">{t("title")}</h1>
+          <p className="mt-1 text-sm text-[var(--foreground)]/60">{t("subtitle")}</p>
+        </div>
+        <button
+          type="button"
+          onClick={openAddForm}
+          className="flex cursor-pointer items-center gap-2 rounded-full bg-[var(--primary-color)] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[var(--primary-hover)]"
+        >
+          <MdAdd size={18} />
+          {t("addRestaurant")}
+        </button>
       </div>
+
+      {showForm && (
+        <div className="rounded-3xl border border-black/5 bg-[var(--surface-color)] p-5 sm:p-6 dark:border-white/8">
+          <h2 className="text-lg font-black text-[var(--foreground)]">{t("newRestaurant")}</h2>
+          <form onSubmit={handleCreate} className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("owner")}</span>
+              <select
+                value={formOwnerId}
+                onChange={(event) => setFormOwnerId(event.target.value)}
+                className={`${inputClassName} cursor-pointer`}
+              >
+                <option value="">{t("noOwner")}</option>
+                {owners.map((owner) => (
+                  <option key={owner.id} value={owner.id}>
+                    {owner.name} · {owner.email}
+                  </option>
+                ))}
+              </select>
+              {ownersLoaded && owners.length === 0 && (
+                <span className="mt-2 block rounded-2xl bg-[var(--primary-color)]/10 px-4 py-3 text-sm font-bold text-[var(--primary-color)]">
+                  {t("noOwnersHint")}{" "}
+                  <Link href="/accounts" className="underline">
+                    {t("noOwnersHintLink")}
+                  </Link>
+                </span>
+              )}
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("name")}</span>
+              <input value={formName} onChange={(event) => setFormName(event.target.value)} required className={inputClassName} />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("phone")}</span>
+              <input value={formPhone} onChange={(event) => setFormPhone(event.target.value)} required className={inputClassName} />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("email")}</span>
+              <input value={formEmail} onChange={(event) => setFormEmail(event.target.value)} type="email" className={inputClassName} />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("city")}</span>
+              <input value={formCity} onChange={(event) => setFormCity(event.target.value)} required className={inputClassName} />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("area")}</span>
+              <input value={formArea} onChange={(event) => setFormArea(event.target.value)} required className={inputClassName} />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("street")}</span>
+              <input value={formStreet} onChange={(event) => setFormStreet(event.target.value)} required className={inputClassName} />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("buildingNumber")}</span>
+              <input value={formBuilding} onChange={(event) => setFormBuilding(event.target.value)} className={inputClassName} />
+            </label>
+            <div className="grid grid-cols-2 gap-4">
+              <label>
+                <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("latitude")}</span>
+                <input
+                  value={formLatitude}
+                  onChange={(event) => setFormLatitude(event.target.value)}
+                  type="number"
+                  step="any"
+                  min={-90}
+                  max={90}
+                  className={inputClassName}
+                />
+              </label>
+              <label>
+                <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("longitude")}</span>
+                <input
+                  value={formLongitude}
+                  onChange={(event) => setFormLongitude(event.target.value)}
+                  type="number"
+                  step="any"
+                  min={-180}
+                  max={180}
+                  className={inputClassName}
+                />
+              </label>
+            </div>
+            <label className="sm:col-span-2">
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("description")}</span>
+              <textarea value={formDescription} onChange={(event) => setFormDescription(event.target.value)} rows={3} className={inputClassName} />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("logoUrl")}</span>
+              <input value={formLogoUrl} onChange={(event) => setFormLogoUrl(event.target.value)} className={inputClassName} />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("coverUrl")}</span>
+              <input value={formCoverUrl} onChange={(event) => setFormCoverUrl(event.target.value)} className={inputClassName} />
+            </label>
+            {categories.length > 0 && (
+              <div className="sm:col-span-2">
+                <span className="mb-1.5 block text-sm font-bold text-[var(--foreground)]">{t("categories")}</span>
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((category) => (
+                    <button
+                      key={category.id}
+                      type="button"
+                      onClick={() => toggleFormCategory(category.id)}
+                      className={`cursor-pointer rounded-full px-4 py-2 text-sm font-bold transition-colors ${
+                        formCategoryIds.includes(category.id)
+                          ? "bg-[var(--primary-color)] text-white"
+                          : "bg-[var(--background)] text-[var(--foreground)]/70 hover:text-[var(--foreground)]"
+                      }`}
+                    >
+                      {category.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {formError && (
+              <p className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600 sm:col-span-2">
+                {formError}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="cursor-pointer rounded-full bg-[var(--primary-color)] px-6 py-3 text-sm font-black text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60"
+              >
+                {isSaving ? tc("saving") : tc("save")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="cursor-pointer rounded-full border border-[var(--foreground)]/10 px-6 py-3 text-sm font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--background)]"
+              >
+                {tc("cancel")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <form onSubmit={submitSearch} className="relative max-w-md">
         <MdSearch className="absolute top-1/2 -translate-y-1/2 text-[var(--foreground)]/40 start-4" size={18} />

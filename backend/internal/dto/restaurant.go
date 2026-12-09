@@ -23,6 +23,9 @@ type CreateRestaurantRequest struct {
 	Latitude       *float64    `json:"latitude" binding:"omitempty,min=-90,max=90"`
 	Longitude      *float64    `json:"longitude" binding:"omitempty,min=-180,max=180"`
 	CategoryIDs    []uuid.UUID `json:"category_ids"`
+	// OwnerID lets an admin create a restaurant for a chosen owner. A
+	// restaurant owner may only pass their own id (or omit it).
+	OwnerID *uuid.UUID `json:"owner_id"`
 }
 
 type UpdateRestaurantRequest struct {

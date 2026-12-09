@@ -73,14 +73,15 @@ func RoleAuthForSlug(slug string) (RoleAuth, bool) {
 
 // originRoleHints maps a browser Origin to the app — and therefore the
 // login role — that made the request. Only origins that identify exactly
-// one app are listed: the admin origin lives in CORS_ALLOWED_ORIGINS and
-// cannot be hardcoded, http://localhost:3000 serves whichever Next.js app
-// is running there, and Expo web on :8081/:19006 is shared by the
-// customer and delivery apps, so those fall back to trying the allowed
-// roles in order.
+// one app are listed, and they are hardcoded like the CORS origins: if an
+// app's production URL ever changes, this map must be updated too.
+// http://localhost:3000 serves whichever Next.js app is running there,
+// and Expo web on :8081/:19006 is shared by the customer and delivery
+// apps, so those fall back to trying the allowed roles in order.
 var originRoleHints = map[string]RoleSlug{
 	"https://satorgo.vercel.app":          RoleCustomer,
 	"https://sator-restaurant.vercel.app": RoleRestaurant,
+	"https://sator-admin.vercel.app":      RoleAdmin,
 }
 
 // UserStatusLoader reports whether the user with the given id exists and is

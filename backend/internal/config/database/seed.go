@@ -112,6 +112,12 @@ func seedAuthorization(tx *gorm.DB) (map[string]models.Role, error) {
 		{Name: "admin.user.read", Description: "View all users"},
 		{Name: "admin.user.update", Description: "Update users"},
 		{Name: "admin.user.deactivate", Description: "Activate or deactivate users"},
+		// Provisioned but not enforced yet: it only lands in a database
+		// on the next db-reset (Seed runs only as part of the destructive
+		// reset), and enforcing it before then would 403 every caller.
+		// POST /api/admin/users is gated by the admin role alone until
+		// the permission exists; see PermAdminUserCreate.
+		{Name: "admin.user.create", Description: "Create users"},
 
 		{Name: "admin.restaurant.read", Description: "View all restaurants"},
 		{Name: "admin.restaurant.approve", Description: "Approve restaurants"},

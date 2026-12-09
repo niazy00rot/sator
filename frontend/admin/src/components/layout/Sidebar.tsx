@@ -9,6 +9,7 @@ import {
   MdDirectionsBike,
   MdLogout,
   MdMenu,
+  MdPeople,
   MdReceiptLong,
   MdStore,
 } from "react-icons/md";
@@ -33,6 +34,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const navItems = [
     { href: "/dashboard", label: t("dashboard"), icon: MdDashboard },
     { href: "/restaurants", label: t("restaurants"), icon: MdStore },
+    { href: "/accounts", label: t("accounts"), icon: MdPeople },
     { href: "/orders", label: t("orders"), icon: MdReceiptLong },
     { href: "/drivers", label: t("drivers"), icon: MdDirectionsBike },
     { href: "/categories", label: t("categories"), icon: MdCategory },

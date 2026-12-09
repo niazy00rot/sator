@@ -101,7 +101,7 @@ func main() {
 	} else {
 		log.Println("Cloudinary image upload enabled")
 	}
-	restaurantSvc := service.NewRestaurantService(restaurantRepo, uploader)
+	restaurantSvc := service.NewRestaurantService(restaurantRepo, uploader, userRepo, roleRepo)
 	menuSvc := service.NewMenuService(restaurantRepo, menuRepo, uploader)
 	cartSvc := service.NewCartService(cartRepo, menuRepo, restaurantRepo, orderRepo)
 	orderSvc := service.NewOrderService(orderRepo, menuRepo, restaurantRepo)
@@ -110,6 +110,8 @@ func main() {
 
 	authCtrl := controller.NewAuthController(authSvc)
 	restaurantCtrl := controller.NewRestaurantController(restaurantSvc, authzSvc)
+	adminSvc := service.NewAdminService(userRepo, roleRepo)
+	adminCtrl := controller.NewAdminController(adminSvc, authzSvc)
 	menuCtrl := controller.NewMenuController(menuSvc, authzSvc)
 	cartCtrl := controller.NewCartController(cartSvc, authzSvc)
 	orderCtrl := controller.NewOrderController(orderSvc, authzSvc)
@@ -128,6 +130,7 @@ func main() {
 
 	api := router.Group("/api")
 	route.RegisterAuthRouter(api, authCtrl, authzSvc, userLoader)
+	route.RegisterAdminRoutes(api, adminCtrl, authzSvc, userLoader)
 	route.RegisterRestaurantRoutes(api, restaurantCtrl, authzSvc, userLoader)
 	route.RegisterMenuRoutes(api, menuCtrl, authzSvc, userLoader)
 	route.RegisterCartRoutes(api, cartCtrl, authzSvc, userLoader)

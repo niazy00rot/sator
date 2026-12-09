@@ -48,11 +48,13 @@ func TestAuthenticateOriginPicksTheAppSession(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-jwt-secret-that-is-at-least-32-chars")
 	customerID := uuid.New()
 	restaurantID := uuid.New()
+	adminID := uuid.New()
 	engine := testAuthEngine(t, AllRoleSlugs()...)
 
 	both := func(req *http.Request) {
 		req.AddCookie(&http.Cookie{Name: "customer_access_token", Value: testToken(t, customerID, "customer", 15*time.Minute)})
 		req.AddCookie(&http.Cookie{Name: "restaurant_access_token", Value: testToken(t, restaurantID, "restaurant_owner", 15*time.Minute)})
+		req.AddCookie(&http.Cookie{Name: "admin_access_token", Value: testToken(t, adminID, "admin", 15*time.Minute)})
 	}
 
 	// Both sessions present: the restaurant app's request authenticates
@@ -80,6 +82,20 @@ func TestAuthenticateOriginPicksTheAppSession(t *testing.T) {
 	}
 	if got := rec.Body.String(); got != `{"role":"customer"}` {
 		t.Fatalf("customer Origin body = %s, want customer", got)
+	}
+
+	// Same cookies, admin Origin: the admin session wins, not the
+	// customer one.
+	req = httptest.NewRequest(http.MethodGet, "/shared", nil)
+	req.Header.Set("Origin", "https://sator-admin.vercel.app")
+	both(req)
+	rec = httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin Origin status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got := rec.Body.String(); got != `{"role":"admin"}` {
+		t.Fatalf("admin Origin body = %s, want admin", got)
 	}
 }
 

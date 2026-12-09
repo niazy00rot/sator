@@ -382,6 +382,100 @@ export async function listDrivers(page = 1, pageSize = 100): Promise<PageRespons
   return apiFetch(`/api/drivers?page=${page}&page_size=${pageSize}`);
 }
 
+// ---------- admin users ----------
+
+export type AdminUserRole = "admin" | "restaurant_owner" | "delivery_man" | "customer";
+
+export const ADMIN_USER_ROLES: AdminUserRole[] = [
+  "admin",
+  "restaurant_owner",
+  "delivery_man",
+  "customer",
+];
+
+export type AdminUser = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type ListAdminUsersQuery = {
+  role?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export async function listAdminUsers(query: ListAdminUsersQuery = {}): Promise<PageResponse<AdminUser>> {
+  const params = new URLSearchParams({
+    page: String(query.page ?? 1),
+    page_size: String(query.pageSize ?? 20),
+  });
+  if (query.role) params.set("role", query.role);
+  if (query.search) params.set("search", query.search);
+  return apiFetch(`/api/admin/users?${params.toString()}`);
+}
+
+export type CreateAdminUserInput = {
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+  role: AdminUserRole;
+};
+
+export async function createAdminUser(input: CreateAdminUserInput): Promise<AdminUser> {
+  return apiFetch("/api/admin/users", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export type UpdateAdminUserInput = {
+  name?: string;
+  email?: string;
+  phone?: string | null;
+  role?: AdminUserRole;
+  is_active?: boolean;
+};
+
+export async function updateAdminUser(id: string, input: UpdateAdminUserInput): Promise<AdminUser> {
+  return apiFetch(`/api/admin/users/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+// ---------- restaurants (admin) ----------
+
+export type CreateRestaurantInput = {
+  name: string;
+  phone: string;
+  city: string;
+  area: string;
+  street: string;
+  description?: string;
+  email?: string;
+  building_number?: string;
+  latitude?: number;
+  longitude?: number;
+  logo_url?: string;
+  cover_image_url?: string;
+  category_ids?: string[];
+  owner_id?: string;
+};
+
+export async function createRestaurant(input: CreateRestaurantInput): Promise<Restaurant> {
+  return apiFetch("/api/restaurants", {
+    method: "POST",
+    body: JSON.stringify({ ...input, category_ids: input.category_ids ?? [] }),
+  });
+}
+
 // ---------- orders (admin) ----------
 
 export async function listAllOrders(

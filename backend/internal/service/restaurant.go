@@ -12,6 +12,7 @@ import (
 	"sator.local/backend/internal/repository"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 const (
@@ -27,13 +28,17 @@ func canManage(a *Actor, r *models.Restaurant, primaryRestaurantID uuid.UUID) bo
 
 type RestaurantService struct {
 	repo *repository.RestaurantRepository
+	// users/roles resolve the owner when an admin creates a restaurant
+	// for a chosen owner.
+	users UserRepo
+	roles RoleRepo
 	// uploader is nil when Cloudinary is not configured; image upload
 	// endpoints then answer 503 instead of failing at startup.
 	uploader *CloudinaryUploader
 }
 
-func NewRestaurantService(repo *repository.RestaurantRepository, uploader *CloudinaryUploader) *RestaurantService {
-	return &RestaurantService{repo: repo, uploader: uploader}
+func NewRestaurantService(repo *repository.RestaurantRepository, uploader *CloudinaryUploader, users UserRepo, roles RoleRepo) *RestaurantService {
+	return &RestaurantService{repo: repo, uploader: uploader, users: users, roles: roles}
 }
 
 func (s *RestaurantService) get(ctx context.Context, id uuid.UUID) (*models.Restaurant, error) {
@@ -62,7 +67,15 @@ func (s *RestaurantService) canManage(ctx context.Context, actor *Actor, r *mode
 }
 
 func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.CreateRestaurantRequest) (*models.Restaurant, error) {
-	_, err := s.repo.FindPrimaryByOwner(ctx, actor.UserID)
+	ownerID, err := s.resolveCreateOwner(ctx, actor, req.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+
+	// One restaurant per owner: the check runs against the effective
+	// owner, so an admin cannot give a second restaurant to an owner
+	// who already has one.
+	_, err = s.repo.FindPrimaryByOwner(ctx, ownerID)
 	if err == nil {
 		return nil, fmt.Errorf("%w: a restaurant account can only have one restaurant", ErrConflict)
 	}
@@ -75,7 +88,7 @@ func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.Cre
 		return nil, fmt.Errorf("%w: name is required", ErrInvalidInput)
 	}
 	r := &models.Restaurant{
-		OwnerID:        actor.UserID,
+		OwnerID:        ownerID,
 		Name:           name,
 		Description:    req.Description,
 		LogoURL:        req.LogoURL,
@@ -94,6 +107,37 @@ func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.Cre
 		return nil, mapRepoErr(err)
 	}
 	return s.get(ctx, r.ID)
+}
+
+// resolveCreateOwner decides whose restaurant is being created. An admin
+// may create one for a chosen owner, or for themself when no owner is
+// given (today's behavior). A restaurant owner may only pass their own id
+// (or omit it); anyone else's id is a 403.
+func (s *RestaurantService) resolveCreateOwner(ctx context.Context, actor Actor, ownerID *uuid.UUID) (uuid.UUID, error) {
+	if ownerID == nil {
+		return actor.UserID, nil
+	}
+	if !actor.IsAdmin {
+		if *ownerID != actor.UserID {
+			return uuid.Nil, ErrForbidden
+		}
+		return actor.UserID, nil
+	}
+	owner, err := s.users.FindByID(ctx, *ownerID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return uuid.Nil, ErrNotFound
+		}
+		return uuid.Nil, err
+	}
+	role, err := s.roles.FindByID(ctx, owner.RoleID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if role.Name != "restaurant_owner" {
+		return uuid.Nil, fmt.Errorf("%w: owner_id must belong to a restaurant owner", ErrInvalidInput)
+	}
+	return owner.ID, nil
 }
 
 func (s *RestaurantService) GetByID(ctx context.Context, id uuid.UUID, actor *Actor) (*models.Restaurant, bool, error) {

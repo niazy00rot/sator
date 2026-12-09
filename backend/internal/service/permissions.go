@@ -27,6 +27,18 @@ const (
 	PermAdminOrderRead        = "admin.order.read"
 	PermAdminOrderUpdate      = "admin.order.update"
 
+	PermAdminUserRead       = "admin.user.read"
+	PermAdminUserUpdate     = "admin.user.update"
+	PermAdminUserDeactivate = "admin.user.deactivate"
+	// PermAdminUserCreate is provisioned by seed.go but NOT enforced yet:
+	// the permission row only appears in a database after the next
+	// db-reset, and RequirePermission would 403 every caller until then
+	// (a missing permission simply counts as not held). POST
+	// /api/admin/users is therefore gated by the admin role alone until
+	// the permission exists; wire this constant in once a db-reset has
+	// provisioned it.
+	PermAdminUserCreate = "admin.user.create"
+
 	PermDeliveryReadAssigned   = "delivery.read_assigned"
 	PermDeliveryUpdateStatus   = "delivery.update_status"
 	PermDeliveryUpdateLocation = "delivery.update_location"
