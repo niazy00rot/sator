@@ -59,7 +59,6 @@ export default function MenuPage() {
   const [productForm, setProductForm] = useState<ProductFormState | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
-  const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
   const [imageError, setImageError] = useState("");
   const [formError, setFormError] = useState("");
 
@@ -188,37 +187,13 @@ export default function MenuPage() {
     });
   };
 
-  const handleImageUpload = async (product: Product, file: File | undefined) => {
-    if (!file) return;
-    const invalid = validateImageFile(file);
-    if (invalid === "too_large") {
-      setImageError(t("imageTooLarge"));
-      return;
-    }
-    if (invalid === "invalid_type") {
-      setImageError(t("imageInvalidType"));
-      return;
-    }
-    setUploadingProductId(product.id);
-    setImageError("");
-    setNotice("");
-    try {
-      await uploadProductImage(product.id, file);
-      setNotice(t("imageUploaded"));
-      await load();
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 503) {
-        setImageError(t("imageUploadNotConfigured"));
-      } else {
-        setImageError(caught instanceof Error ? caught.message : tc("loadError"));
-      }
-    } finally {
-      setUploadingProductId(null);
-    }
-  };
-
   const handleImageDelete = (product: Product) => {
-    void runMutation(() => deleteProductImage(product.id));
+    void runMutation(async () => {
+      await deleteProductImage(product.id);
+      setEditingProduct((current) =>
+        current?.id === product.id ? { ...current, image_url: null } : current,
+      );
+    });
   };
 
   const inputClassName =
@@ -321,30 +296,6 @@ export default function MenuPage() {
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--foreground)]/10 px-3 py-2 text-xs font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-color)]">
-                          <MdUpload size={16} />
-                          {uploadingProductId === product.id ? t("uploadingImage") : t("uploadImage")}
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            className="hidden"
-                            disabled={uploadingProductId === product.id}
-                            onChange={(event) => {
-                              void handleImageUpload(product, event.target.files?.[0]);
-                              event.target.value = "";
-                            }}
-                          />
-                        </label>
-                        {product.image_url && (
-                          <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={() => handleImageDelete(product)}
-                            className="cursor-pointer rounded-full border border-red-500/30 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-500/10 disabled:opacity-60"
-                          >
-                            {t("removeImage")}
-                          </button>
-                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -499,6 +450,16 @@ export default function MenuPage() {
                       }}
                     />
                   </label>
+                  {editingProduct?.image_url && !productForm.imagePreview && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleImageDelete(editingProduct)}
+                      className="cursor-pointer rounded-full border border-red-500/30 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-500/10 disabled:opacity-60"
+                    >
+                      {t("removeImage")}
+                    </button>
+                  )}
                 </div>
                 <p className="mt-1.5 text-xs leading-6 text-[var(--foreground)]/50">{t("imageHint")}</p>
               </div>

@@ -8,7 +8,7 @@ import { getApiBaseUrl } from "@/lib/api";
 const restaurantCategories = [
   { key: "burgers", categoryNames: ["burgers"], Icon: MdFastfood },
   { key: "pizza", categoryNames: ["pizza"], Icon: MdLocalPizza },
-  { key: "paste", categoryNames: ["paste"], Icon: MdRestaurant },
+  { key: "pasta", categoryNames: ["pasta"], Icon: MdRestaurant },
   { key: "grills", categoryNames: ["grills"], Icon: MdOutdoorGrill },
   { key: "seafood", categoryNames: ["seafood"], Icon: MdSetMeal },
   { key: "desserts", categoryNames: ["desserts"], Icon: MdIcecream },

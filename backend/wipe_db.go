@@ -89,6 +89,18 @@ func run() error {
 			}
 		}
 
+		categories := []models.RestaurantCategory{
+			{Name: "burgers"},
+			{Name: "pizza"},
+			{Name: "pasta"},
+			{Name: "grills"},
+			{Name: "seafood"},
+			{Name: "desserts"},
+		}
+		if err := tx.Create(&categories).Error; err != nil {
+			return fmt.Errorf("restore restaurant categories: %w", err)
+		}
+
 		var adminRole models.Role
 		if err := tx.Where("name = ?", "admin").First(&adminRole).Error; err != nil {
 			return fmt.Errorf("find admin role: %w", err)

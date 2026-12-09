@@ -20,7 +20,7 @@ import {
   type RestaurantCategory,
 } from "@/lib/api";
 
-const CATEGORY_ORDER = ["burgers", "pizza", "paste", "grills", "seafood", "desserts"] as const;
+const CATEGORY_ORDER = ["burgers", "pizza", "pasta", "grills", "seafood", "desserts"] as const;
 
 type FormState = {
   name: string;
@@ -63,7 +63,7 @@ export default function ProfilePage() {
   const categoryLabels: Record<string, string> = {
     burgers: t("category_burgers"),
     pizza: t("category_pizza"),
-    paste: t("category_paste"),
+    pasta: t("category_pasta"),
     grills: t("category_grills"),
     seafood: t("category_seafood"),
     desserts: t("category_desserts"),

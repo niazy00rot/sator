@@ -23,7 +23,7 @@ import { formatDateTime } from "@/lib/format";
 
 const inputClassName =
   "w-full rounded-2xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--foreground)]/35 focus:border-[var(--primary-color)]";
-const CATEGORY_ORDER = ["burgers", "pizza", "paste", "grills", "seafood", "desserts"] as const;
+const CATEGORY_ORDER = ["burgers", "pizza", "pasta", "grills", "seafood", "desserts"] as const;
 
 export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/restaurants/[id]">) {
   const t = useTranslations("restaurants");
@@ -33,7 +33,7 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
   const categoryLabels: Record<string, string> = {
     burgers: t("category_burgers"),
     pizza: t("category_pizza"),
-    paste: t("category_paste"),
+    pasta: t("category_pasta"),
     grills: t("category_grills"),
     seafood: t("category_seafood"),
     desserts: t("category_desserts"),
@@ -229,7 +229,7 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
         <div>
           <h1 className="text-2xl font-black text-[var(--foreground)] sm:text-3xl">{restaurant.name}</h1>
           <p className="mt-1 text-sm text-[var(--foreground)]/60">
-            {restaurant.city}, {restaurant.location} · {restaurant.phone} ·{" "}
+            {restaurant.city}, {restaurant.location} · {restaurant.phone}
           </p>
         </div>
       </div>

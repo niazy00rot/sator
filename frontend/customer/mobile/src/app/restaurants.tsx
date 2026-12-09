@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 const categories = [
   { key: 'burgers', name: 'Burgers', icon: 'fastfood', aliases: ['burgers'] },
   { key: 'pizza', name: 'Pizza', icon: 'local-pizza', aliases: ['pizza'] },
-  { key: 'paste', name: 'Pasta', icon: 'restaurant', aliases: ['paste'] },
+  { key: 'pasta', name: 'Pasta', icon: 'restaurant', aliases: ['pasta', 'paste'] },
   { key: 'grills', name: 'Grills', icon: 'outdoor-grill', aliases: ['grills'] },
   { key: 'seafood', name: 'Seafood', icon: 'set-meal', aliases: ['seafood'] },
   { key: 'desserts', name: 'Desserts', icon: 'icecream', aliases: ['desserts'] },

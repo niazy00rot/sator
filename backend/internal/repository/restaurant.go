@@ -179,7 +179,7 @@ func syncCategories(tx *gorm.DB, rest *models.Restaurant, ids []uuid.UUID) error
 func (r *RestaurantRepository) ListCategories(ctx context.Context) ([]models.RestaurantCategory, error) {
 	var cats []models.RestaurantCategory
 	err := r.db.WithContext(ctx).
-		Order("CASE name WHEN 'burgers' THEN 1 WHEN 'pizza' THEN 2 WHEN 'paste' THEN 3 WHEN 'grills' THEN 4 WHEN 'seafood' THEN 5 WHEN 'desserts' THEN 6 ELSE 7 END, name ASC").
+		Order("CASE name WHEN 'burgers' THEN 1 WHEN 'pizza' THEN 2 WHEN 'pasta' THEN 3 WHEN 'grills' THEN 4 WHEN 'seafood' THEN 5 WHEN 'desserts' THEN 6 ELSE 7 END, name ASC").
 		Find(&cats).Error
 	return cats, translate(err)
 }

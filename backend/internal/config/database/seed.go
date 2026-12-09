@@ -342,7 +342,7 @@ func seedRestaurants(
 	categoryNames := []string{
 		"burgers",
 		"pizza",
-		"paste",
+		"pasta",
 		"grills",
 		"seafood",
 		"desserts",
@@ -423,7 +423,7 @@ func seedRestaurants(
 			Phone:       "+201000000002",
 			OwnerID:     owner2.ID,
 			Street:      "Demo Street 2",
-			Categories:  []string{"paste"},
+			Categories:  []string{"pasta"},
 			Menu: []menuCategorySeed{
 				{
 					Name:        "Pasta",

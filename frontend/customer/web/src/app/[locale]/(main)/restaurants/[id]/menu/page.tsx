@@ -123,66 +123,48 @@ async function RestaurantMenuContent({
             {t("noProducts")}
           </p>
         ) : (
-          <div className="space-y-10">
-            {categories.map((category) => {
-              if (!category.products?.length) return null;
-
-              return (
-                <section key={category.id}>
-                  <h2 className="mb-4 text-2xl font-black text-[var(--foreground)]">
-                    {category.name}
-                  </h2>
-                  {category.description && (
-                    <p className="mb-5 text-sm text-[var(--foreground)]/60">
-                      {category.description}
+          <div className="grid gap-4 md:grid-cols-2">
+            {products.map((product) => (
+              <article
+                key={product.id}
+                className="flex gap-4 overflow-hidden rounded-2xl border border-[var(--foreground)]/8 bg-[var(--background)] p-4 shadow-[0_8px_24px_rgba(36,32,28,.04)]"
+              >
+                <div className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-[var(--surface-color)]">
+                  {product.image_url ? (
+                    <Image
+                      src={product.image_url}
+                      alt={product.name}
+                      fill
+                      unoptimized
+                      sizes="96px"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="grid size-full place-items-center text-[var(--primary-color)]">
+                      <MdRestaurant size={28} aria-hidden="true" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="font-black text-[var(--foreground)]">
+                      {product.name}
+                    </h3>
+                    <p className="shrink-0 text-sm font-extrabold text-[var(--primary-color)]">
+                      {priceFormatter.format(product.price)}
+                    </p>
+                  </div>
+                  {product.description && (
+                    <p className="mt-2 text-sm leading-6 text-[var(--foreground)]/60">
+                      {product.description}
                     </p>
                   )}
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {category.products.map((product) => (
-                      <article
-                        key={product.id}
-                        className="flex gap-4 overflow-hidden rounded-2xl border border-[var(--foreground)]/8 bg-[var(--background)] p-4 shadow-[0_8px_24px_rgba(36,32,28,.04)]"
-                      >
-                        <div className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-[var(--surface-color)]">
-                          {product.image_url ? (
-                            <Image
-                              src={product.image_url}
-                              alt={product.name}
-                              fill
-                              unoptimized
-                              sizes="96px"
-                              className="object-cover"
-                            />
-                          ) : (
-                            <div className="grid size-full place-items-center text-[var(--primary-color)]">
-                              <MdRestaurant size={28} aria-hidden="true" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <h3 className="font-black text-[var(--foreground)]">
-                              {product.name}
-                            </h3>
-                            <p className="shrink-0 text-sm font-extrabold text-[var(--primary-color)]">
-                              {priceFormatter.format(product.price)}
-                            </p>
-                          </div>
-                          {product.description && (
-                            <p className="mt-2 text-sm leading-6 text-[var(--foreground)]/60">
-                              {product.description}
-                            </p>
-                          )}
-                          <div className="mt-4">
-                            <AddToCartButton productId={product.id} />
-                          </div>
-                        </div>
-                      </article>
-                    ))}
+                  <div className="mt-4">
+                    <AddToCartButton productId={product.id} />
                   </div>
-                </section>
-              );
-            })}
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </div>

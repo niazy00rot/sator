@@ -12,7 +12,7 @@ import (
 var fixedRestaurantCategories = []string{
 	"burgers",
 	"pizza",
-	"paste",
+	"pasta",
 	"grills",
 	"seafood",
 	"desserts",
@@ -23,7 +23,8 @@ var legacyRestaurantCategoryNames = []struct {
 	newName string
 }{
 	{oldName: "burger", newName: "burgers"},
-	{oldName: "pasta", newName: "paste"},
+	{oldName: "paste", newName: "pasta"},
+	{oldName: "pasta", newName: "pasta"},
 	// Same name, different case: the old seed stored these capitalised
 	// ("Pizza", "Grills", ...) while the fixed list is lowercase. The
 	// move below matches case-insensitively, so without these entries

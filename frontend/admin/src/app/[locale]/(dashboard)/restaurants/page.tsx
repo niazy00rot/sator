@@ -20,7 +20,7 @@ import {
 import { formatDateTime } from "@/lib/format";
 
 const PAGE_SIZE = 20;
-const CATEGORY_ORDER = ["burgers", "pizza", "paste", "grills", "seafood", "desserts"] as const;
+const CATEGORY_ORDER = ["burgers", "pizza", "pasta", "grills", "seafood", "desserts"] as const;
 
 const inputClassName =
   "w-full rounded-2xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--foreground)]/35 focus:border-[var(--primary-color)]";
@@ -137,7 +137,7 @@ function RestaurantsPageInner() {
   const categoryLabels: Record<string, string> = {
     burgers: t("category_burgers"),
     pizza: t("category_pizza"),
-    paste: t("category_paste"),
+    pasta: t("category_pasta"),
     grills: t("category_grills"),
     seafood: t("category_seafood"),
     desserts: t("category_desserts"),

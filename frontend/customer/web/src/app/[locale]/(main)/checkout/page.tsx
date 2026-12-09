@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { MdCheckCircle } from "react-icons/md";
 
 import { Link } from "@/i18n/navigation";
-import { ApiError, apiFetch, dispatchAuthChanged } from "@/lib/api";
+import { ApiError, apiFetch, dispatchAuthChanged, getMe } from "@/lib/api";
 
 const cartUpdatedEvent = "sator:cart-updated";
 
@@ -41,6 +41,7 @@ export default function CheckoutPage() {
   const t = useTranslations("cart");
   const locale = useLocale();
   const [cart, setCart] = useState<Cart | null>(null);
+  const [customerPhone, setCustomerPhone] = useState("");
   const [orderConfirmation, setOrderConfirmation] =
     useState<CheckoutOrder | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -56,7 +57,11 @@ export default function CheckoutPage() {
 
     const loadCart = async () => {
       try {
-        const response = await apiFetch("/api/cart");
+        const [response, customer] = await Promise.all([
+          apiFetch("/api/cart"),
+          getMe(),
+        ]);
+        if (active) setCustomerPhone(customer.phone);
         if (response.status === 404) {
           if (active) setCart(null);
           return;
@@ -118,7 +123,7 @@ export default function CheckoutPage() {
           delivery_building_number:
             String(formData.get("delivery_building_number") ?? "").trim() ||
             null,
-          delivery_phone: String(formData.get("delivery_phone") ?? "").trim(),
+          delivery_phone: customerPhone,
           note: String(formData.get("note") ?? "").trim() || null,
         }),
       });
@@ -272,19 +277,6 @@ export default function CheckoutPage() {
                   required
                   maxLength={255}
                   autoComplete="street-address"
-                  className="h-12 w-full rounded-xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary-color)]"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-[var(--foreground)]/70">
-                  {t("phone")}
-                </span>
-                <input
-                  name="delivery_phone"
-                  type="tel"
-                  required
-                  maxLength={20}
-                  autoComplete="tel"
                   className="h-12 w-full rounded-xl border border-[var(--foreground)]/10 bg-[var(--background)] px-4 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary-color)]"
                 />
               </label>
