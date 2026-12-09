@@ -102,6 +102,8 @@ export default function OrdersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [error, setError] = useState("");
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelError, setCancelError] = useState("");
 
   const priceFormatter = new Intl.NumberFormat(locale, {
     style: "currency",
@@ -166,6 +168,42 @@ export default function OrdersPage() {
   }, [page, t]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  const handleCancel = async (orderId: string) => {
+    if (!window.confirm(t("cancelConfirm"))) return;
+    setCancellingId(orderId);
+    setCancelError("");
+    try {
+      const response = await apiFetch(`/api/orders/${orderId}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+        redirectOnUnauthenticated: false,
+      });
+      if (!response.ok) {
+        throw new Error(t("cancelError"));
+      }
+      setOrders((current) =>
+        current.map((order) =>
+          order.id === orderId
+            ? { ...order, status: "CANCELLED" as const }
+            : order,
+        ),
+      );
+    } catch (caughtError) {
+      if (caughtError instanceof ApiError && caughtError.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
+      console.error("Failed to cancel order:", caughtError);
+      setCancelError(
+        caughtError instanceof Error ? caughtError.message : t("cancelError"),
+      );
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
   const orderStatusLabels: Record<OrderStatus, string> = {
     PENDING: t("statusPending"),
     ASSIGNED: t("statusAssigned"),
@@ -228,6 +266,14 @@ export default function OrdersPage() {
           </section>
         ) : (
           <>
+            {cancelError ? (
+              <p
+                role="alert"
+                className="mt-8 max-w-xl rounded-2xl bg-red-500/5 p-5 text-sm text-red-600"
+              >
+                {cancelError}
+              </p>
+            ) : null}
             <ul className="mt-8 space-y-4">
               {orders.map((order) => (
                 <li
@@ -274,6 +320,21 @@ export default function OrdersPage() {
                       </li>
                     ))}
                   </ul>
+
+                  {order.status === "PENDING" && (
+                    <div className="mt-4 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => void handleCancel(order.id)}
+                        disabled={cancellingId === order.id}
+                        className="h-10 rounded-full border border-red-500/40 px-4 text-sm font-bold text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {cancellingId === order.id
+                          ? t("cancelling")
+                          : t("cancelOrder")}
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
