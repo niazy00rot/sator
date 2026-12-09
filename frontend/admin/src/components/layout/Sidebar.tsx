@@ -33,8 +33,8 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const navItems = [
     { href: "/dashboard", label: t("dashboard"), icon: MdDashboard },
     { href: "/restaurants", label: t("restaurants"), icon: MdStore },
-    { href: "/accounts", label: t("accounts"), icon: MdPeople },
     { href: "/orders", label: t("orders"), icon: MdReceiptLong },
+    { href: "/customers", label: t("customers"), icon: MdPeople },
     { href: "/drivers", label: t("drivers"), icon: MdDirectionsBike },
   ];
 
@@ -47,9 +47,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       await logout();
       router.replace("/login");
     } catch {
-      // HttpOnly cookies can only be cleared by the backend: a failed
-      // logout leaves the session alive, so stay on the page and offer a
-      // retry instead of pretending the user is logged out.
       setLogoutError(t("logoutFailed"));
     } finally {
       setIsLoggingOut(false);
@@ -95,7 +92,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-black/5 bg-[var(--background)] px-5 py-6 lg:flex dark:border-white/8">
         <Link href="/dashboard" className="flex items-center gap-2.5" aria-label="Sator home">
           <Image src="/logo.png" alt="Sator" width={130} height={40} priority />
@@ -126,7 +122,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
         {logoutErrorBlock}
       </aside>
 
-      {/* Mobile top bar + drawer */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-40 flex h-[64px] items-center gap-3 border-b border-black/5 bg-[var(--background)]/90 px-4 backdrop-blur-xl lg:hidden dark:border-white/8">
           <button

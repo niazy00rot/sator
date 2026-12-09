@@ -230,7 +230,6 @@ export default function RestaurantDetailPage({ params }: PageProps<"/[locale]/re
           <h1 className="text-2xl font-black text-[var(--foreground)] sm:text-3xl">{restaurant.name}</h1>
           <p className="mt-1 text-sm text-[var(--foreground)]/60">
             {restaurant.city}, {restaurant.location} · {restaurant.phone} ·{" "}
-            {t("createdAt")}: {formatDateTime(restaurant.created_at, locale)}
           </p>
         </div>
       </div>

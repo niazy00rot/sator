@@ -8,6 +8,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import {
   createRestaurant,
   deleteRestaurant,
+  getRestaurant,
   listRestaurantCategories,
   listRestaurants,
   uploadRestaurantCover,
@@ -219,8 +220,56 @@ function RestaurantsPageInner() {
       const created = await createRestaurant(input);
       createdId = created.id;
       setCreatedRestaurantId(created.id);
-      if (formLogoFile) await uploadRestaurantLogo(created.id, formLogoFile);
-      if (formCoverFile) await uploadRestaurantCover(created.id, formCoverFile);
+
+      const uploadErrors: { kind: "logo" | "cover"; reason: string }[] = [];
+      if (formLogoFile) {
+        try {
+          await uploadRestaurantLogo(created.id, formLogoFile);
+        } catch (caught) {
+          uploadErrors.push({
+            kind: "logo",
+            reason: caught instanceof Error ? caught.message : tc("loadError"),
+          });
+        }
+      }
+      if (formCoverFile) {
+        try {
+          await uploadRestaurantCover(created.id, formCoverFile);
+        } catch (caught) {
+          uploadErrors.push({
+            kind: "cover",
+            reason: caught instanceof Error ? caught.message : tc("loadError"),
+          });
+        }
+      }
+
+      if (uploadErrors.length > 0) {
+        try {
+          const savedRestaurant = await getRestaurant(created.id);
+          const unresolvedErrors = uploadErrors.filter(({ kind }) =>
+            kind === "logo" ? !savedRestaurant.logo_url : !savedRestaurant.cover_image_url,
+          );
+          if (unresolvedErrors.length > 0) {
+            const reason = unresolvedErrors
+              .map(({ kind, reason: uploadReason }) => `${t(kind)}: ${uploadReason}`)
+              .join("; ");
+            setFormError(t("imageUploadFailed", { reason }));
+            return;
+          }
+        } catch (caught) {
+          const uploadReason = uploadErrors
+            .map(({ kind, reason }) => `${t(kind)}: ${reason}`)
+            .join("; ");
+          const verificationReason = caught instanceof Error ? caught.message : tc("loadError");
+          setFormError(
+            t("imageUploadFailed", {
+              reason: `${uploadReason}; ${t("imageVerificationFailed", { reason: verificationReason })}`,
+            }),
+          );
+          return;
+        }
+      }
+
       router.push(`/restaurants/${created.id}`);
     } catch (caught) {
       const reason = caught instanceof Error ? caught.message : tc("loadError");
@@ -348,7 +397,7 @@ function RestaurantsPageInner() {
                 {formError}
               </p>
             )}
-            {createdRestaurantId && (
+            {createdRestaurantId && formError && (
               <Link
                 href={`/restaurants/${createdRestaurantId}`}
                 className="text-sm font-bold text-[var(--primary-color)] underline sm:col-span-2"
