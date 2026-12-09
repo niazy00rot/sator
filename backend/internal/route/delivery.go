@@ -25,11 +25,24 @@ func RegisterDeliveryRoutes(api *gin.RouterGroup, h *controller.DeliveryControll
 		service.PermOrderUpdateDelivery,
 	)
 
-	priv := api.Group("", middleware.Authenticate(loadUser))
+	priv := api.Group("", middleware.Authenticate(loadUser, middleware.RoleDriver))
 	{
 		priv.GET("/deliveries/assigned", readAssigned, h.ListAssigned)
-		priv.GET("/deliveries/:id", readDelivery, h.GetDelivery)
-		priv.PATCH("/deliveries/:id/status", updateOrderProgress, h.UpdateOrderProgress)
 		priv.PATCH("/deliveries/:id/location", updateLocation, h.UpdateLocation)
+	}
+
+	// Viewing a delivery is shared: the assigned driver, the restaurant
+	// owner, or an admin. The service still checks the
+	// assignment/ownership on top of this.
+	view := api.Group("", middleware.Authenticate(loadUser, middleware.RoleDriver, middleware.RoleRestaurant, middleware.RoleAdmin))
+	{
+		view.GET("/deliveries/:id", readDelivery, h.GetDelivery)
+	}
+
+	// Progressing a delivery is the assigned driver or an admin (the
+	// service enforces the assignment on top of this).
+	progress := api.Group("", middleware.Authenticate(loadUser, middleware.RoleDriver, middleware.RoleAdmin))
+	{
+		progress.PATCH("/deliveries/:id/status", updateOrderProgress, h.UpdateOrderProgress)
 	}
 }

@@ -108,7 +108,7 @@ export default function LoginPage() {
     try {
       await login(email, password);
       // The backend does not have a separate restaurant login: any account can
-      // call /api/auth/login, so verify the role before entering.
+      // call /api/auth/restaurant/login, so verify the role before entering.
       let me: UserProfile;
       try {
         me = await getMe();

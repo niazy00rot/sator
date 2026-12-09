@@ -27,7 +27,8 @@ func RegisterMenuRoutes(api *gin.RouterGroup, h *controller.MenuController, auth
 
 	// Menu/product writes are permission-checked here as a second layer;
 	// the service still enforces restaurant ownership on top of this.
-	priv := api.Group("", middleware.Authenticate(loadUser))
+	// Admins hold every permission, so they are included as well.
+	priv := api.Group("", middleware.Authenticate(loadUser, middleware.RoleRestaurant, middleware.RoleAdmin))
 	{
 		priv.POST("/restaurants/:id/menu-categories", createCategory, h.CreateCategory)
 		priv.PUT("/menu-categories/:id", updateCategory, h.UpdateCategory)

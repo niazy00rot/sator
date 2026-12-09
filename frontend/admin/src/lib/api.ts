@@ -1,9 +1,10 @@
 // Typed client for the sator Go backend — admin side.
 //
-// Auth is cookie based: POST /api/auth/login sets HttpOnly access/refresh
-// cookies, so every request goes out with `credentials: "include"` and no
-// token is ever stored in JS. The backend also accepts an
-// `Authorization: Bearer` header, but cookies are the primary path.
+// Auth is cookie based: POST /api/auth/admin/login sets HttpOnly
+// access/refresh cookies, so every request goes out with
+// `credentials: "include"` and no token is ever stored in JS. The backend
+// also accepts an `Authorization: Bearer` header, but cookies are the
+// primary path.
 
 export class ApiError extends Error {
   status: number;
@@ -26,6 +27,11 @@ type ApiInit = Omit<RequestInit, "credentials">;
 
 // ---------- session refresh (single-flight) ----------
 
+// Role-scoped auth endpoints: this app only ever talks to the admin auth
+// namespace, so its cookies/session never collide with the customer or
+// restaurant apps running in the same browser.
+const AUTH_BASE = "/api/auth/admin";
+
 // The access token lives 15 minutes, so a 401 usually just means it
 // expired: refresh once and retry. Concurrent 401s share one in-flight
 // refresh instead of racing each other.
@@ -34,7 +40,7 @@ let refreshPromise: Promise<void> | null = null;
 function refreshAccessToken(): Promise<void> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      const response = await fetch(`${apiBaseUrl()}/api/auth/refresh`, {
+      const response = await fetch(`${apiBaseUrl()}${AUTH_BASE}/refresh`, {
         method: "POST",
         credentials: "include",
       });
@@ -102,10 +108,10 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
-// A 401 from /api/auth/login means invalid credentials, and retrying a
+// A 401 from /api/auth/admin/login means invalid credentials, and retrying a
 // failed refresh just loops — neither ever triggers a refresh.
 function isRefreshable(path: string): boolean {
-  return path !== "/api/auth/login" && path !== "/api/auth/refresh";
+  return path !== `${AUTH_BASE}/login` && path !== `${AUTH_BASE}/refresh`;
 }
 
 async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
@@ -247,18 +253,18 @@ export type Driver = {
 // ---------- auth ----------
 
 export async function login(email: string, password: string): Promise<{ message: string; user: Omit<UserProfile, "role"> }> {
-  return apiFetch("/api/auth/login", {
+  return apiFetch(`${AUTH_BASE}/login`, {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
 }
 
 export async function logout(): Promise<void> {
-  await apiFetch("/api/auth/logout", { method: "POST" });
+  await apiFetch(`${AUTH_BASE}/logout`, { method: "POST" });
 }
 
 export async function getMe(): Promise<UserProfile> {
-  const payload = await apiFetch<{ message: string; data: UserProfile }>("/api/auth/me");
+  const payload = await apiFetch<{ message: string; data: UserProfile }>(`${AUTH_BASE}/me`);
   return payload.data;
 }
 

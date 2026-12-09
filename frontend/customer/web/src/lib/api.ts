@@ -45,8 +45,13 @@ export type ApiFetchOptions = RequestInit & {
   redirectOnUnauthenticated?: boolean;
 };
 
-const LOGIN_PATH = "/api/auth/login";
-const REFRESH_PATH = "/api/auth/refresh";
+// Role-scoped auth endpoints: this app only ever talks to the customer
+// auth namespace, so its cookies/session never collide with the restaurant
+// or admin apps running in the same browser.
+const AUTH_BASE = "/api/auth/customer";
+
+const LOGIN_PATH = `${AUTH_BASE}/login`;
+const REFRESH_PATH = `${AUTH_BASE}/refresh`;
 
 /** A path that must never trigger a token refresh. */
 function isAuthEndpoint(path: string): boolean {
@@ -208,7 +213,7 @@ function parseAuthUser(payload: unknown): AuthUser | null {
 export async function getMe(
   options: { redirectOnUnauthenticated?: boolean } = {},
 ): Promise<AuthUser> {
-  const response = await apiFetch("/api/auth/me", {
+  const response = await apiFetch(`${AUTH_BASE}/me`, {
     redirectOnUnauthenticated: options.redirectOnUnauthenticated ?? false,
   });
   if (!response.ok) {
@@ -224,7 +229,7 @@ export async function getMe(
 
 /** Call the backend logout endpoint (clears the HttpOnly cookies). */
 export async function logout(): Promise<Response> {
-  return apiFetch("/api/auth/logout", {
+  return apiFetch(`${AUTH_BASE}/logout`, {
     method: "POST",
     redirectOnUnauthenticated: false,
   });

@@ -1,9 +1,10 @@
 // Typed client for the sator Go backend.
 //
-// Auth is cookie based: POST /api/auth/login sets HttpOnly access/refresh
-// cookies, so every request goes out with `credentials: "include"` and no
-// token is ever stored in JS. The backend also accepts an
-// `Authorization: Bearer` header, but cookies are the primary path.
+// Auth is cookie based: POST /api/auth/restaurant/login sets HttpOnly
+// access/refresh cookies, so every request goes out with
+// `credentials: "include"` and no token is ever stored in JS. The backend
+// also accepts an `Authorization: Bearer` header, but cookies are the
+// primary path.
 
 export class ApiError extends Error {
   status: number;
@@ -31,11 +32,16 @@ type ApiOptions = {
   skipLoginRedirect?: boolean;
 };
 
-const LOGIN_PATH = "/api/auth/login";
-const REFRESH_PATH = "/api/auth/refresh";
+// Role-scoped auth endpoints: this app only ever talks to the restaurant
+// auth namespace, so its cookies/session never collide with the customer
+// or admin apps running in the same browser.
+const AUTH_BASE = "/api/auth/restaurant";
+
+const LOGIN_PATH = `${AUTH_BASE}/login`;
+const REFRESH_PATH = `${AUTH_BASE}/refresh`;
 
 // Single-flight refresh: concurrent 401s share one in-flight refresh
-// promise instead of each firing its own POST /api/auth/refresh.
+// promise instead of each firing its own POST /api/auth/restaurant/refresh.
 let refreshPromise: Promise<boolean> | null = null;
 
 function localeFromPathname(pathname: string): "en" | "ar" {
@@ -297,18 +303,18 @@ export type Driver = {
 // ---------- auth ----------
 
 export async function login(email: string, password: string): Promise<{ message: string; user: Omit<UserProfile, "role"> }> {
-  return apiFetch("/api/auth/login", {
+  return apiFetch(`${AUTH_BASE}/login`, {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
 }
 
 export async function logout(): Promise<void> {
-  await apiFetch("/api/auth/logout", { method: "POST" });
+  await apiFetch(`${AUTH_BASE}/logout`, { method: "POST" });
 }
 
 export async function getMe(): Promise<UserProfile> {
-  const payload = await apiFetch<{ message: string; data: UserProfile }>("/api/auth/me");
+  const payload = await apiFetch<{ message: string; data: UserProfile }>(`${AUTH_BASE}/me`);
   return payload.data;
 }
 
@@ -316,7 +322,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
   // A 401 here means the current password is wrong, not a dead session:
   // refresh + retry still apply, but never bounce to /login over it.
   await apiFetch(
-    "/api/auth/change-password",
+    `${AUTH_BASE}/change-password`,
     {
       method: "POST",
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),

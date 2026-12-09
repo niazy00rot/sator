@@ -4,7 +4,7 @@
 //
 // Central session handling:
 // - On a 401 from an endpoint that requires a session, apiRequest tries
-//   POST /api/auth/refresh once (single-flight: concurrent 401s share one
+//   POST /api/auth/customer/refresh once (single-flight: concurrent 401s share one
 //   refresh call) and retries the original request once. The backend access
 //   token lives 15 minutes, so this refresh is what keeps a session alive.
 // - If the refresh fails, the session is expired: listeners registered via
@@ -32,10 +32,10 @@ function resolveUrl(path: string) {
 // these must never trigger a refresh (a bad password is not an expired
 // session, and refreshing just to log out is pointless).
 const NO_REFRESH_PREFIXES = [
-  '/api/auth/login',
+  '/api/auth/customer/login',
   '/api/auth/register',
-  '/api/auth/refresh',
-  '/api/auth/logout',
+  '/api/auth/customer/refresh',
+  '/api/auth/customer/logout',
   '/api/auth/forgot-password',
   '/api/auth/reset-password',
 ];
@@ -70,7 +70,7 @@ let refreshPromise: Promise<boolean> | null = null;
 
 async function doRefresh(): Promise<boolean> {
   try {
-    const response = await fetch(resolveUrl('/api/auth/refresh'), {
+    const response = await fetch(resolveUrl('/api/auth/customer/refresh'), {
       method: 'POST',
       credentials: 'include',
     });
@@ -194,7 +194,7 @@ export type MeResponse = {
 };
 
 export async function login(email: string, password: string): Promise<LoginResponse> {
-  return apiRequest<LoginResponse>('/api/auth/login', {
+  return apiRequest<LoginResponse>('/api/auth/customer/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
@@ -213,11 +213,11 @@ export async function register(
 }
 
 export async function logout(): Promise<void> {
-  await apiRequest('/api/auth/logout', { method: 'POST' });
+  await apiRequest('/api/auth/customer/logout', { method: 'POST' });
 }
 
 export async function getMe(): Promise<UserProfile> {
-  const payload = await apiRequest<MeResponse>('/api/auth/me');
+  const payload = await apiRequest<MeResponse>('/api/auth/customer/me');
   return payload.data;
 }
 
@@ -239,7 +239,7 @@ export async function changePassword(
   currentPassword: string,
   newPassword: string,
 ): Promise<void> {
-  await apiRequest('/api/auth/change-password', {
+  await apiRequest('/api/auth/customer/change-password', {
     method: 'POST',
     body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
   });

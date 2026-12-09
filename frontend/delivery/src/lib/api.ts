@@ -23,9 +23,9 @@ function buildUrl(path: string) {
 // (login), an already-dead session (logout) or the refresh itself failing.
 function isAuthPath(path: string) {
   return (
-    path.startsWith('/api/auth/login') ||
-    path.startsWith('/api/auth/refresh') ||
-    path.startsWith('/api/auth/logout')
+    path.startsWith('/api/auth/driver/login') ||
+    path.startsWith('/api/auth/driver/refresh') ||
+    path.startsWith('/api/auth/driver/logout')
   );
 }
 
@@ -38,7 +38,7 @@ function refreshSession(): Promise<boolean> {
   refreshPromise = (async () => {
     try {
       // Raw fetch on purpose: this must not recurse into apiRequest.
-      const response = await fetch(buildUrl('/api/auth/refresh'), {
+      const response = await fetch(buildUrl('/api/auth/driver/refresh'), {
         method: 'POST',
         credentials: 'include',
       });
@@ -217,7 +217,7 @@ export type DeliveryDetails = {
 // ---------------------------------------------------------------------------
 
 export async function login(email: string, password: string) {
-  await apiRequest('/api/auth/login', {
+  await apiRequest('/api/auth/driver/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
@@ -228,7 +228,7 @@ export async function logout(): Promise<boolean> {
   // to log out, and the caller decides how to surface the failure.
   clearRestaurantCache();
   try {
-    await apiRequest('/api/auth/logout', { method: 'POST' });
+    await apiRequest('/api/auth/driver/logout', { method: 'POST' });
     return true;
   } catch {
     // Logging out is best-effort: the session cookie may already be gone.
@@ -240,7 +240,7 @@ export async function changePassword(
   currentPassword: string,
   newPassword: string,
 ) {
-  await apiRequest('/api/auth/change-password', {
+  await apiRequest('/api/auth/driver/change-password', {
     method: 'POST',
     body: JSON.stringify({
       current_password: currentPassword,
@@ -250,7 +250,7 @@ export async function changePassword(
 }
 
 export async function getMe(): Promise<UserProfile> {
-  const payload = await apiRequest<{ message: string; data: UserProfile }>('/api/auth/me');
+  const payload = await apiRequest<{ message: string; data: UserProfile }>('/api/auth/driver/me');
   return payload.data;
 }
 

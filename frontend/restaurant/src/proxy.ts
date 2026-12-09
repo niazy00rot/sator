@@ -8,7 +8,7 @@ const intlMiddleware = createMiddleware(routing);
 //
 // The auth cookies are HttpOnly cookies set by the API origin
 // (sator-x41h.onrender.com). The browser only sends them to that origin,
-// never to this Vercel origin — so a server-side GET /api/auth/me here
+// never to this Vercel origin — so a server-side GET /api/auth/restaurant/me here
 // always sees an anonymous request and always 401s, bouncing every
 // dashboard navigation back to login (that is what broke login on
 // 2026-12-08). The client-side dashboard layout check is the guard:

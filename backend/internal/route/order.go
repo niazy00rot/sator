@@ -32,14 +32,39 @@ func RegisterOrderRoutes(api *gin.RouterGroup, h *controller.OrderController, au
 		service.PermAdminDeliveryManage,
 	)
 
-	priv := api.Group("", middleware.Authenticate(loadUser))
+	priv := api.Group("", middleware.Authenticate(loadUser, middleware.RoleCustomer))
 	{
 		priv.POST("/orders", createOrder, h.CreateOrder)
 		priv.GET("/orders/mine", readOwn, h.ListMine)
-		priv.GET("/orders/restaurant/mine", readRestaurant, h.ListRestaurantOrders)
-		priv.GET("/admin/orders", readAll, h.ListAll)
-		priv.GET("/orders/:id", readOrder, h.GetOrder)
-		priv.POST("/orders/:id/cancel", cancelOrder, h.Cancel)
-		priv.POST("/orders/:id/assign-delivery", assignDelivery, h.AssignDelivery)
+	}
+
+	restaurant := api.Group("", middleware.Authenticate(loadUser, middleware.RoleRestaurant))
+	{
+		restaurant.GET("/orders/restaurant/mine", readRestaurant, h.ListRestaurantOrders)
+	}
+
+	admin := api.Group("", middleware.Authenticate(loadUser, middleware.RoleAdmin))
+	{
+		admin.GET("/admin/orders", readAll, h.ListAll)
+	}
+
+	// Reading one order is shared by customer, restaurant, admin and the
+	// assigned driver: the middleware tries the allowed roles in order,
+	// and an Origin that identifies one app only counts that app's
+	// session, so a request from one app is never authenticated as
+	// another app's user.
+	shared := api.Group("", middleware.Authenticate(loadUser, middleware.RoleCustomer, middleware.RoleRestaurant, middleware.RoleAdmin, middleware.RoleDriver))
+	{
+		shared.GET("/orders/:id", readOrder, h.GetOrder)
+	}
+
+	cancel := api.Group("", middleware.Authenticate(loadUser, middleware.RoleCustomer, middleware.RoleRestaurant, middleware.RoleAdmin))
+	{
+		cancel.POST("/orders/:id/cancel", cancelOrder, h.Cancel)
+	}
+
+	assign := api.Group("", middleware.Authenticate(loadUser, middleware.RoleRestaurant, middleware.RoleAdmin))
+	{
+		assign.POST("/orders/:id/assign-delivery", assignDelivery, h.AssignDelivery)
 	}
 }

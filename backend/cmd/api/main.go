@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/joho/godotenv"
 	"gorm.io/gorm"
 
 	"sator.local/backend/internal/config/database"
@@ -21,6 +22,11 @@ import (
 )
 
 func main() {
+	// Load .env first so JWT_SECRET (and the DB settings below) can live
+	// there. Shell variables still win: godotenv never overwrites
+	// variables that are already set.
+	_ = godotenv.Load(".env")
+
 	// Fail fast when JWT_SECRET is missing: without it every auth request
 	// 500s. A short secret only gets a loud warning and the server still
 	// starts: the secret's length on Render is unknown, and refusing to boot

@@ -13,7 +13,7 @@ func RegisterDriverRoutes(api *gin.RouterGroup, h *controller.DriverController, 
 	// admins hold every permission, so this covers both.
 	canAssign := middleware.RequirePermission(authz, service.PermOrderUpdateRestaurant)
 
-	priv := api.Group("", middleware.Authenticate(loadUser))
+	priv := api.Group("", middleware.Authenticate(loadUser, middleware.RoleRestaurant, middleware.RoleAdmin))
 	{
 		priv.GET("/drivers", canAssign, h.ListDrivers)
 	}

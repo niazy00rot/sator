@@ -128,7 +128,7 @@ function LoginForm() {
     const password = String(formData.get("password"));
 
     try {
-      const response = await apiFetch("/api/auth/login", {
+      const response = await apiFetch("/api/auth/customer/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

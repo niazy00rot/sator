@@ -13,7 +13,7 @@ func RegisterCartRoutes(api *gin.RouterGroup, h *controller.CartController, auth
 	updateCart := middleware.RequirePermission(authz, service.PermCartUpdateOwn)
 	checkout := middleware.RequirePermission(authz, service.PermOrderCreate)
 
-	priv := api.Group("", middleware.Authenticate(loadUser))
+	priv := api.Group("", middleware.Authenticate(loadUser, middleware.RoleCustomer))
 	{
 		priv.GET("/cart", readCart, h.GetCart)
 		priv.POST("/cart/items", updateCart, h.AddItem)

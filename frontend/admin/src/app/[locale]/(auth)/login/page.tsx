@@ -102,7 +102,7 @@ export default function LoginPage() {
     try {
       await login(email, password);
       // The backend does not have a separate admin login: any account can
-      // call /api/auth/login, so verify the role before entering.
+      // call /api/auth/admin/login, so verify the role before entering.
       const me = await getMe();
       if (me.role !== "admin") {
         await logout().catch(() => undefined);

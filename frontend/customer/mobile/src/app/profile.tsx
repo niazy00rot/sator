@@ -26,7 +26,7 @@ export default function ProfileScreen() {
     setLoading(true);
     setError('');
     try {
-      const response = await apiRequest<ProfileResponse>('/api/auth/me');
+      const response = await apiRequest<ProfileResponse>('/api/auth/customer/me');
       if (response.data.role !== 'customer') {
         // A non-customer session has no business on this screen.
         try {

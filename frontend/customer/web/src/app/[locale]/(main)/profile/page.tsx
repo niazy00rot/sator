@@ -103,7 +103,7 @@ export default function ProfilePage() {
     setNameSuccess("");
     setIsSavingName(true);
     try {
-      const response = await apiFetch("/api/auth/me", {
+      const response = await apiFetch("/api/auth/customer/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
@@ -153,7 +153,7 @@ export default function ProfilePage() {
 
     setIsChangingPassword(true);
     try {
-      const response = await apiFetch("/api/auth/change-password", {
+      const response = await apiFetch("/api/auth/customer/change-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

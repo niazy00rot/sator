@@ -183,6 +183,7 @@ func (s *AuthService) Register(
 func (s *AuthService) Login(
 	ctx context.Context,
 	input LoginRequest,
+	expectedRole string,
 ) (*RegisterResponse, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 
@@ -215,10 +216,18 @@ func (s *AuthService) Login(
 		return nil, err
 	}
 
+	// The role-scoped login endpoint only issues a session for its own
+	// role: a customer signing in at /auth/restaurant/login gets the same
+	// generic 401 as a wrong password, so the response never reveals
+	// which part failed.
+	if role.Name != expectedRole {
+		return nil, ErrInvalidCredentials
+	}
+
 	return s.issueSession(ctx, user, role.Name)
 }
 
-func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*RegisterResponse, error) {
+func (s *AuthService) Refresh(ctx context.Context, refreshToken, expectedRole string) (*RegisterResponse, error) {
 	stored, err := s.refreshTokenRepo.FindByTokenHash(ctx, utils.HashRefreshToken(refreshToken))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -250,6 +259,12 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*Regist
 	role, err := s.roleRepo.FindByID(ctx, user.RoleID)
 	if err != nil {
 		return nil, err
+	}
+
+	// A refresh token presented at another role's endpoint is rejected
+	// without revoking anything: it is not reuse, just the wrong slot.
+	if role.Name != expectedRole {
+		return nil, ErrInvalidRefreshToken
 	}
 
 	if err := s.refreshTokenRepo.RevokeRefreshToken(ctx, stored.ID); err != nil {
