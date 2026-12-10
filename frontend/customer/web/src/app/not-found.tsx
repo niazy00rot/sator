@@ -17,8 +17,21 @@ import "./[locale]/globals.css";
  * It is dynamic on purpose: the locale is resolved per request (from the
  * next-intl locale cookie, falling back to the requested path) so the
  * Arabic and English versions both render correctly.
+ *
+ * Theme: the page also renders outside the ThemeProvider, so it cannot
+ * read the site's theme from context. Instead a small blocking script
+ * (first child of <main>, runs before the rest paints) resolves the theme
+ * exactly the way next-themes does — the saved "theme" value in
+ * localStorage ("dark" / "light" / "system", falling back to the OS
+ * preference) — and toggles the "dark" class on <html>. The brand
+ * variables in globals.css already flip under .dark, so the 404 follows
+ * the site's light/dark mode with no flash.
  */
 export const dynamic = "force-dynamic";
+
+// Same theme resolution as the site's ThemeProvider (next-themes,
+// attribute="class", defaultTheme="system", storage key "theme").
+const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");var d=t==="dark"||(!t||t==="system")&&window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d)}catch(e){}})();`;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -96,6 +109,7 @@ export default async function NotFound() {
       }}
       className={`relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[var(--background)] px-5 py-16 text-center ${geistSans.variable} ${geistMono.variable} ${cairo.variable}`}
     >
+      <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -start-32 top-16 size-72 rounded-full bg-[var(--primary-color)]/5 blur-3xl"
