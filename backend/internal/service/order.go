@@ -218,8 +218,6 @@ func (s *OrderService) Cancel(ctx context.Context, id uuid.UUID, actor Actor, re
 	if !actor.IsAdmin && !isOwner {
 		return nil, ErrForbidden
 	}
-	// Customers may cancel only before a delivery is assigned. Restaurant
-	// owners and admins may also cancel an assigned order.
 	isCustomerOnly := o.CustomerID == actor.UserID && !actor.IsAdmin && !ownsRestaurant
 	if isCustomerOnly {
 		if !isOrderTransitionAllowed(o.Status, OrderStatusCancelled) || o.Status != OrderStatusPending {

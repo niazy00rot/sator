@@ -1,11 +1,5 @@
 package route
 
-// HTTP-level tests for the role-scoped auth endpoints. Each login role has
-// its own cookie pair, so the tests drive a real gin router with in-memory
-// fake repositories and assert the sessions stay separate: a customer
-// login must not create a restaurant session, logging out of one role
-// must not touch the others, and the generic endpoints must be gone.
-
 import (
 	"bytes"
 	"context"
@@ -177,8 +171,6 @@ func (stubPermissionChecker) HasPermission(_ context.Context, _ uuid.UUID, _ str
 	return true, nil
 }
 
-// cookieJar tracks Set-Cookie headers across requests, the way a browser
-// would: login sets the role's cookies, logout clears them again.
 type cookieJar struct {
 	cookies map[string]string
 }
@@ -318,8 +310,6 @@ func TestRoleLoginSetsOnlyItsOwnCookies(t *testing.T) {
 func TestRoleLoginRejectsWrongRole(t *testing.T) {
 	engine, _ := setupAuthRouter(t)
 
-	// A customer signing in at the restaurant endpoint: generic 401, and
-	// no session of any kind is created.
 	jar := newCookieJar()
 	rec := login(t, engine, "restaurant", "customer1@sator.local", testPassword, jar)
 	if rec.Code != http.StatusUnauthorized {
@@ -329,7 +319,6 @@ func TestRoleLoginRejectsWrongRole(t *testing.T) {
 		t.Fatalf("wrong-role login set cookies: %v", jar.cookies)
 	}
 
-	// Wrong password at the right endpoint: same generic 401.
 	rec = login(t, engine, "customer", "customer1@sator.local", "wrong-password", jar)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong-password login status = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -356,13 +345,11 @@ func TestMeAcceptsOnlyItsOwnRoleCookie(t *testing.T) {
 		t.Fatalf("customer /me status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
-	// The customer cookies do not authenticate the restaurant endpoint.
 	rec = doRequest(t, engine, http.MethodGet, "/api/auth/restaurant/me", nil, jar)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("restaurant /me with customer cookies status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 
-	// ... nor the admin or driver endpoints.
 	for _, role := range []string{"admin", "driver"} {
 		rec = doRequest(t, engine, http.MethodGet, "/api/auth/"+role+"/me", nil, jar)
 		if rec.Code != http.StatusUnauthorized {
@@ -382,7 +369,6 @@ func TestSimultaneousSessionsAndRoleLogout(t *testing.T) {
 		t.Fatalf("restaurant login failed: %d", rec.Code)
 	}
 
-	// Both sessions live side by side in one jar.
 	for _, role := range []string{"customer", "restaurant"} {
 		rec := doRequest(t, engine, http.MethodGet, "/api/auth/"+role+"/me", nil, jar)
 		if rec.Code != http.StatusOK {
@@ -390,8 +376,6 @@ func TestSimultaneousSessionsAndRoleLogout(t *testing.T) {
 		}
 	}
 
-	// Logging out of the customer session clears only the customer
-	// cookies; the restaurant session survives untouched.
 	rec := doRequest(t, engine, http.MethodPost, "/api/auth/customer/logout", nil, jar)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("customer logout status = %d, want %d", rec.Code, http.StatusOK)
@@ -429,8 +413,6 @@ func TestRoleRefresh(t *testing.T) {
 		t.Fatalf("refresh did not rotate the refresh token")
 	}
 
-	// The rotated-out refresh token is revoked: presenting it again is
-	// reuse, so it is rejected (and revokes the whole token family).
 	stale := newCookieJar()
 	stale.cookies["customer_refresh_token"] = oldRefresh
 	rec = doRequest(t, engine, http.MethodPost, "/api/auth/customer/refresh", nil, stale)
@@ -438,7 +420,6 @@ func TestRoleRefresh(t *testing.T) {
 		t.Fatalf("refresh with a revoked token status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 
-	// A refresh token presented at another role's endpoint is rejected.
 	other := newCookieJar()
 	if rec := login(t, engine, "restaurant", "restaurant1@sator.local", testPassword, other); rec.Code != http.StatusOK {
 		t.Fatalf("restaurant login failed: %d", rec.Code)
@@ -486,8 +467,6 @@ func TestRolePatchMe(t *testing.T) {
 		t.Fatalf("updated name = %q, want %q", body.Data.Name, "Renamed Customer")
 	}
 
-	// The customer session cannot update the name through the restaurant
-	// endpoint.
 	rec = doRequest(t, engine, http.MethodPatch, "/api/auth/restaurant/me", map[string]string{"name": "Nope"}, jar)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("PATCH restaurant /me with customer cookies status = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -524,7 +503,6 @@ func TestRoleChangePasswordRevokesSession(t *testing.T) {
 		t.Fatalf("login failed: %d", rec.Code)
 	}
 
-	// Wrong current password: generic 401, session untouched.
 	rec := doRequest(t, engine, http.MethodPost, "/api/auth/customer/change-password", map[string]string{
 		"current_password": "not-the-password", "new_password": "NewPass456",
 	}, jar)
@@ -539,15 +517,11 @@ func TestRoleChangePasswordRevokesSession(t *testing.T) {
 		t.Fatalf("change-password status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
-	// The pre-change refresh token is revoked along with every other
-	// session of the user.
 	rec = doRequest(t, engine, http.MethodPost, "/api/auth/customer/refresh", nil, jar)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("refresh after change-password status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 
-	// The new password works at the customer endpoint, and still not at
-	// the restaurant endpoint.
 	if rec := login(t, engine, "customer", "customer1@sator.local", "NewPass456", newCookieJar()); rec.Code != http.StatusOK {
 		t.Fatalf("login with new password failed: %d", rec.Code)
 	}

@@ -135,10 +135,6 @@ func (h *RestaurantController) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// ---------- restaurant images ----------
-
-// UploadLogo handles multipart logo upload for a restaurant.
-// The file comes in the "image" form field.
 func (h *RestaurantController) UploadLogo(c *gin.Context) {
 	actor, ok := h.required(c)
 	if !ok {
@@ -178,8 +174,6 @@ func (h *RestaurantController) DeleteLogo(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r))
 }
 
-// UploadCover handles multipart cover image upload for a restaurant.
-// The file comes in the "image" form field.
 func (h *RestaurantController) UploadCover(c *gin.Context) {
 	actor, ok := h.required(c)
 	if !ok {

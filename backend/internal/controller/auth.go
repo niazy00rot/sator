@@ -14,7 +14,6 @@ import (
 )
 
 const (
-	// Kept in sync with the access-token TTL in service/auth.go (15 min).
 	accessCookieMaxAge  = 15 * 60
 	refreshCookieMaxAge = 7 * 24 * 60 * 60
 )
@@ -29,11 +28,6 @@ func NewAuthController(authService *service.AuthService) *AuthController {
 	}
 }
 
-// roleAuthFromParam resolves the :role URL segment to its cookie pair.
-// Unknown slugs are 404: there is no such login role. The
-// AuthenticateForRoleParam middleware already rejects unknown slugs, so
-// handlers reached through it always resolve; this is a second check for
-// the public role endpoints (login/refresh/logout).
 func roleAuthFromParam(ctx *gin.Context) (middleware.RoleAuth, bool) {
 	role, ok := middleware.RoleAuthForSlug(ctx.Param("role"))
 	if !ok {
@@ -43,8 +37,6 @@ func roleAuthFromParam(ctx *gin.Context) (middleware.RoleAuth, bool) {
 	return role, true
 }
 
-// mustRoleAuth resolves a role slug that is fixed in code. It cannot fail
-// for the four known slugs.
 func mustRoleAuth(slug middleware.RoleSlug) middleware.RoleAuth {
 	role, _ := middleware.RoleAuthForSlug(string(slug))
 	return role
@@ -87,10 +79,6 @@ func (c *AuthController) Register(ctx *gin.Context) {
 		Phone:    req.Phone,
 	})
 	if err != nil {
-		// The email and phone cases answer separately on purpose: a
-		// taken phone used to be misreported as an email problem, which
-		// sent users changing emails forever while the phone was the
-		// actual duplicate.
 		if errors.Is(err, service.ErrEmailAlreadyExists) {
 			ctx.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})
 			return
@@ -112,8 +100,6 @@ func (c *AuthController) Register(ctx *gin.Context) {
 		return
 	}
 
-	// Registration always creates a customer account, so it issues the
-	// customer session.
 	setRoleCookies(ctx, mustRoleAuth(middleware.RoleCustomer), response.AccessToken, response.RefreshToken)
 
 	ctx.JSON(http.StatusCreated, gin.H{
@@ -148,8 +134,6 @@ func (c *AuthController) Login(ctx *gin.Context) {
 		return
 	}
 
-	// The role-scoped endpoint only logs in users of its own role; a
-	// wrong-role account gets the same generic 401 as a wrong password.
 	response, err := c.authService.Login(ctx.Request.Context(), service.LoginRequest{
 		Email:    req.Email,
 		Password: req.Password,
@@ -217,9 +201,6 @@ func (c *AuthController) Logout(ctx *gin.Context) {
 		return
 	}
 
-	// Only this role's session is cleared: the other roles' cookies are
-	// untouched, so logging out of one app never logs the user out of the
-	// others.
 	refreshToken, _ := ctx.Cookie(role.RefreshCookie)
 
 	err := c.authService.Logout(ctx.Request.Context(), refreshToken)
@@ -280,9 +261,6 @@ func (c *AuthController) ForgotPassword(ctx *gin.Context) {
 		return
 	}
 
-	// Always the same generic response: it must not reveal whether the
-	// email belongs to an account. No email is sent (there is no email
-	// service in this stack); see service.ForgotPassword.
 	if err := c.authService.ForgotPassword(ctx.Request.Context(), req.Email); err != nil {
 		log.Printf("auth controller: forgot password failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process request"})

@@ -6,10 +6,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// PasswordReset is a single-use token for the forgot-password flow. Only the
-// SHA-256 hash is stored; the raw token is shown to the user once (in dev,
-// via a server log) and never persisted. There is no email service in this
-// stack, so the token is not delivered by email.
 type PasswordReset struct {
 	ID     uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	UserID uuid.UUID `gorm:"type:uuid;not null;index" json:"user_id"`

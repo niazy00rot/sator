@@ -11,15 +11,11 @@ import (
 func RegisterDeliveryRoutes(api *gin.RouterGroup, h *controller.DeliveryController, authz middleware.PermissionChecker, loadUser middleware.UserStatusLoader) {
 	readAssigned := middleware.RequirePermission(authz, service.PermDeliveryReadAssigned)
 	updateLocation := middleware.RequirePermission(authz, service.PermDeliveryUpdateLocation)
-	// Viewing a delivery: the assigned driver, the restaurant owner, or an
-	// admin (via admin.delivery.manage). The service still checks the
-	// assignment/ownership on top of this.
 	readDelivery := middleware.RequireAnyPermission(authz,
 		service.PermDeliveryReadAssigned,
 		service.PermOrderReadRestaurant,
 		service.PermAdminDeliveryManage,
 	)
-	// Driver progress updates change the linked order's status.
 	updateOrderProgress := middleware.RequireAnyPermission(authz,
 		service.PermDeliveryUpdateStatus,
 		service.PermOrderUpdateDelivery,
@@ -33,15 +29,11 @@ func RegisterDeliveryRoutes(api *gin.RouterGroup, h *controller.DeliveryControll
 		priv.PATCH("/deliveries/:id/location", updateLocation, h.UpdateLocation)
 	}
 
-	// Viewing a delivery is shared: the assigned driver, the restaurant
-	// owner, or an admin. The service still checks the
-	// assignment/ownership on top of this.
 	view := api.Group("", middleware.Authenticate(loadUser, middleware.RoleDriver, middleware.RoleRestaurant, middleware.RoleAdmin))
 	{
 		view.GET("/deliveries/:id", readDelivery, h.GetDelivery)
 	}
 
-	// Only the assigned driver can progress their delivery.
 	progress := api.Group("", middleware.Authenticate(loadUser, middleware.RoleDriver))
 	{
 		progress.PATCH("/deliveries/:id/status", updateOrderProgress, h.UpdateOrderProgress)

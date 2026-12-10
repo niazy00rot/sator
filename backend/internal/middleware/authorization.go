@@ -22,12 +22,6 @@ func RequirePermission(
 	return RequireAnyPermission(authzService, permissionName)
 }
 
-// RequireAnyPermission allows the request when the user holds at least one
-// of the given permissions. It exists because several actions are reachable
-// by different roles through different permissions (e.g. cancelling an
-// order: order.cancel_own for the customer, order.update_restaurant for the
-// restaurant owner, admin.order.update for the admin). The service layer
-// still enforces ownership and the role/state rules on top of this.
 func RequireAnyPermission(
 	authzService PermissionChecker,
 	permissionNames ...string,

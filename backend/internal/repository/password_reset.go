@@ -36,8 +36,6 @@ func (r *PasswordResetRepo) MarkUsed(ctx context.Context, id uuid.UUID) error {
 		Update("used_at", time.Now().UTC()).Error
 }
 
-// DeleteUnusedForUser drops any still-unused reset tokens of a user, so only
-// the most recently issued token can be used.
 func (r *PasswordResetRepo) DeleteUnusedForUser(ctx context.Context, userID uuid.UUID) error {
 	return r.db.WithContext(ctx).
 		Where("user_id = ? AND used_at IS NULL", userID).

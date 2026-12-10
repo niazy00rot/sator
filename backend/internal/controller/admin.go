@@ -51,8 +51,6 @@ func (h *AdminController) CreateUser(c *gin.Context) {
 	}
 	user, err := h.svc.CreateUser(c.Request.Context(), req)
 	if err != nil {
-		// Generic on purpose, same as registration: the response must
-		// not reveal whether the email is already registered.
 		if errors.Is(err, service.ErrEmailAlreadyExists) {
 			c.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})
 			return
@@ -81,10 +79,6 @@ func (h *AdminController) UpdateUser(c *gin.Context) {
 		bindError(c, err)
 		return
 	}
-	// Changing is_active (activating or deactivating) needs the
-	// deactivate permission on top of the update permission the route
-	// already checked: an admin who may edit names must not be able to
-	// disable accounts without the matching permission.
 	if req.IsActive != nil {
 		allowed, err := h.authz.HasPermission(c.Request.Context(), actor.UserID, service.PermAdminUserDeactivate)
 		if err != nil {

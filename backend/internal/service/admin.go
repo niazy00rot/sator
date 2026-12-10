@@ -17,17 +17,12 @@ import (
 	"sator.local/backend/internal/repository"
 )
 
-// AdminUserRepo is the user storage the admin service needs: the auth
-// service's user interface plus the admin list and update operations. The
-// concrete *repository.UserRepo satisfies it.
 type AdminUserRepo interface {
 	UserRepo
 	ListAdmin(ctx context.Context, roleName, search string, offset, limit int) ([]models.User, int64, error)
 	UpdateAdmin(ctx context.Context, id uuid.UUID, upd repository.AdminUserUpdate) error
 }
 
-// knownDBRoles are the role names stored in the roles table. The admin
-// user endpoints take these names (not the login URL slugs).
 var knownDBRoles = []string{"customer", "restaurant_owner", "admin", "delivery_man"}
 
 func isKnownDBRole(name string) bool {
@@ -75,9 +70,6 @@ func validateAdminEmail(email string) (string, error) {
 	return email, nil
 }
 
-// ListUsers returns accounts newest first, optionally filtered by role and
-// by a name/email search. An unknown role filter is a 400, not an empty
-// list, so a typo does not silently look like "no users".
 func (s *AdminService) ListUsers(ctx context.Context, q dto.AdminUserListQuery) ([]dto.AdminUserResponse, int64, error) {
 	if q.Role != "" && !isKnownDBRole(q.Role) {
 		return nil, 0, fmt.Errorf("%w: unknown role %q", ErrInvalidInput, q.Role)
@@ -89,9 +81,6 @@ func (s *AdminService) ListUsers(ctx context.Context, q dto.AdminUserListQuery) 
 	return dto.NewAdminUserResponses(users), total, nil
 }
 
-// CreateUser creates an account with any of the four roles. The email
-// check runs first so a taken email answers with the same generic 409 as
-// registration instead of leaking which addresses exist.
 func (s *AdminService) CreateUser(ctx context.Context, req dto.CreateAdminUserRequest) (*dto.AdminUserResponse, error) {
 	name, err := validateAdminName(req.Name)
 	if err != nil {
@@ -148,10 +137,6 @@ func (s *AdminService) CreateUser(ctx context.Context, req dto.CreateAdminUserRe
 	return &res, nil
 }
 
-// UpdateUser changes an account. Guards: an admin cannot change their own
-// role and cannot deactivate themself — otherwise the last admin could
-// lock every admin out of the system. Other admins' accounts have no such
-// restriction.
 func (s *AdminService) UpdateUser(ctx context.Context, actorID, targetID uuid.UUID, req dto.UpdateAdminUserRequest) (*dto.AdminUserResponse, error) {
 	target, err := s.users.FindByID(ctx, targetID)
 	if err != nil {

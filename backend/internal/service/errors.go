@@ -15,8 +15,6 @@ var (
 	ErrInvalidInput = errors.New("invalid input")
 	ErrConflict     = errors.New("conflict")
 
-	// ErrImageUploadNotConfigured is returned when the Cloudinary
-	// environment variables are missing and image upload is disabled.
 	ErrImageUploadNotConfigured = errors.New("image upload is not configured")
 )
 

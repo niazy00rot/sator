@@ -22,12 +22,8 @@ func canManage(a *Actor, r *models.Restaurant, primaryRestaurantID uuid.UUID) bo
 
 type RestaurantService struct {
 	repo *repository.RestaurantRepository
-	// users/roles resolve the owner when an admin creates a restaurant
-	// for a chosen owner.
 	users UserRepo
 	roles RoleRepo
-	// uploader is nil when Cloudinary is not configured; image upload
-	// endpoints then answer 503 instead of failing at startup.
 	uploader *CloudinaryUploader
 }
 
@@ -257,15 +253,12 @@ func (s *RestaurantService) Delete(ctx context.Context, id uuid.UUID, actor Acto
 	if err := mapRepoErr(s.repo.Delete(ctx, id)); err != nil {
 		return err
 	}
-	// Best effort: removing the restaurant's images from Cloudinary.
 	if s.uploader != nil {
 		_ = s.uploader.DeleteImage(ctx, strVal(r.LogoPublicID))
 		_ = s.uploader.DeleteImage(ctx, strVal(r.CoverPublicID))
 	}
 	return nil
 }
-
-// ---------- restaurant images ----------
 
 type restaurantImageKind int
 
@@ -274,28 +267,18 @@ const (
 	imageKindCover
 )
 
-// UploadLogo uploads a new logo for the restaurant, replacing the
-// previous one (its Cloudinary file is deleted). Only the restaurant
-// owner or an admin can do this.
 func (s *RestaurantService) UploadLogo(ctx context.Context, id uuid.UUID, actor Actor, fh *multipart.FileHeader) (*models.Restaurant, error) {
 	return s.uploadImage(ctx, id, actor, fh, imageKindLogo)
 }
 
-// DeleteLogo removes the restaurant's logo (URL cleared in the DB,
-// file deleted from Cloudinary).
 func (s *RestaurantService) DeleteLogo(ctx context.Context, id uuid.UUID, actor Actor) (*models.Restaurant, error) {
 	return s.deleteImage(ctx, id, actor, imageKindLogo)
 }
 
-// UploadCover uploads a new cover image for the restaurant, replacing
-// the previous one (its Cloudinary file is deleted). Only the restaurant
-// owner or an admin can do this.
 func (s *RestaurantService) UploadCover(ctx context.Context, id uuid.UUID, actor Actor, fh *multipart.FileHeader) (*models.Restaurant, error) {
 	return s.uploadImage(ctx, id, actor, fh, imageKindCover)
 }
 
-// DeleteCover removes the restaurant's cover image (URL cleared in the
-// DB, file deleted from Cloudinary).
 func (s *RestaurantService) DeleteCover(ctx context.Context, id uuid.UUID, actor Actor) (*models.Restaurant, error) {
 	return s.deleteImage(ctx, id, actor, imageKindCover)
 }
@@ -331,14 +314,12 @@ func (s *RestaurantService) uploadImage(ctx context.Context, id uuid.UUID, actor
 		r.CoverPublicID = &publicID
 	}
 	if err := s.repo.Update(ctx, r, nil); err != nil {
-		// Roll back the orphan upload; the DB still points at the old image.
 		_ = s.uploader.DeleteImage(ctx, publicID)
 		return nil, mapRepoErr(err)
 	}
 	if oldPublicID != "" {
 		_ = s.uploader.DeleteImage(ctx, oldPublicID)
 	}
-	// Re-fetch so the returned UpdatedAt is fresh.
 	return s.get(ctx, id)
 }
 
@@ -371,7 +352,6 @@ func (s *RestaurantService) deleteImage(ctx context.Context, id uuid.UUID, actor
 	if s.uploader != nil && oldPublicID != "" {
 		_ = s.uploader.DeleteImage(ctx, oldPublicID)
 	}
-	// Re-fetch so the returned UpdatedAt is fresh.
 	return s.get(ctx, id)
 }
 

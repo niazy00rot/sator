@@ -8,8 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// AdminUserResponse is the admin's view of one account. It never carries a
-// password hash.
 type AdminUserResponse struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
@@ -40,9 +38,6 @@ func NewAdminUserResponses(list []models.User) []AdminUserResponse {
 	return out
 }
 
-// AdminUserListQuery filters the admin user list. Role uses the DB role
-// names (customer, restaurant_owner, admin, delivery_man); search matches
-// name or email.
 type AdminUserListQuery struct {
 	Role   string `form:"role"`
 	Search string `form:"search"`

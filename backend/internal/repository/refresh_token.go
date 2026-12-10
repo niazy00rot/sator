@@ -43,19 +43,12 @@ func (r *RefreshTokenRepo) RevokeRefreshToken(ctx context.Context, id uuid.UUID)
 		Update("revoked_at", time.Now().UTC()).Error
 }
 
-// RevokeAllForUser revokes every still-valid refresh token of a user. Used
-// after a suspected refresh-token theft (a revoked/expired token is
-// presented again) and after a password change or reset, so all other
-// sessions are killed at once.
 func (r *RefreshTokenRepo) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
 	return r.db.WithContext(ctx).Model(&models.RefreshToken{}).
 		Where("user_id = ? AND revoked_at IS NULL", userID).
 		Update("revoked_at", time.Now().UTC()).Error
 }
 
-// PurgeExpired deletes refresh tokens that can never be used again: expired
-// ones, and revoked ones older than olderThan. Keeps the table from growing
-// unboundedly.
 func (r *RefreshTokenRepo) PurgeExpired(ctx context.Context, olderThan time.Duration) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("expires_at < ?", time.Now().UTC()).

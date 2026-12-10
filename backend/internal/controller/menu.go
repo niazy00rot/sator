@@ -239,10 +239,6 @@ func (h *MenuController) DeleteProduct(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// ---------- product images ----------
-
-// UploadProductImage handles multipart image upload for a product.
-// The file comes in the "image" form field.
 func (h *MenuController) UploadProductImage(c *gin.Context) {
 	actor, ok := h.required(c)
 	if !ok {

@@ -19,13 +19,9 @@ import (
 )
 
 const (
-	// Access tokens are short-lived on purpose: the frontends refresh them
-	// on 401, so a stolen access token is only useful for 15 minutes. The
-	// 7-day refresh token is the long-lived credential and is rotated.
 	accessTokenTTL  = 15 * time.Minute
 	refreshTokenTTL = 7 * 24 * time.Hour
 
-	// resetTokenTTL bounds how long a forgot-password token stays usable.
 	resetTokenTTL = time.Hour
 )
 
@@ -39,10 +35,6 @@ var (
 	ErrInvalidName         = errors.New("name must contain between 3 and 150 characters")
 )
 
-// validatePassword enforces the password policy in one place. bcrypt
-// silently truncates passwords past 72 bytes, so longer passwords are
-// rejected instead of being silently shortened (two different long
-// passwords could otherwise hash to the same value).
 func validatePassword(password string) error {
 	if length := len([]byte(password)); length < 8 || length > 72 {
 		return ErrInvalidPassword
@@ -50,9 +42,6 @@ func validatePassword(password string) error {
 	return nil
 }
 
-// dummyPasswordHash is compared against on the unknown-email login path so
-// the response time does not reveal whether an email exists. It is
-// generated once, lazily, and its value is irrelevant.
 var (
 	dummyPasswordHash     []byte
 	dummyPasswordHashOnce sync.Once
@@ -161,9 +150,6 @@ func (s *AuthService) Register(
 		return nil, ErrEmailAlreadyExists
 	}
 
-	// Phone numbers are unique too (partial unique index, non-empty
-	// only). Check it up front so a taken phone answers with its own
-	// message instead of being misreported as an email problem.
 	if phone != "" {
 		existingPhone, err := s.userRepo.FindByPhone(ctx, phone)
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -191,9 +177,6 @@ func (s *AuthService) Register(
 		RoleID:       roleID,
 	}
 	if err := s.userRepo.Create(ctx, user); err != nil {
-		// A duplicate key can still slip through if two signups with
-		// the same email or phone race past the checks above. Work out
-		// which field collided so the message names the right one.
 		if errors.Is(err, repository.ErrDuplicate) {
 			if u, e := s.userRepo.FindByEmail(ctx, email); e == nil && u != nil {
 				return nil, ErrEmailAlreadyExists
@@ -220,8 +203,6 @@ func (s *AuthService) Login(
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// Run a dummy bcrypt compare so the timing does not reveal
-			// whether the email exists, then answer generically.
 			dummyCompare(input.Password)
 			return nil, ErrInvalidCredentials
 		}
@@ -235,8 +216,6 @@ func (s *AuthService) Login(
 		return nil, ErrInvalidCredentials
 	}
 
-	// A disabled account answers exactly like a wrong password: the generic
-	// 401 reveals neither the account's existence nor its status.
 	if !user.IsActive {
 		return nil, ErrInvalidCredentials
 	}
@@ -246,10 +225,6 @@ func (s *AuthService) Login(
 		return nil, err
 	}
 
-	// The role-scoped login endpoint only issues a session for its own
-	// role: a customer signing in at /auth/restaurant/login gets the same
-	// generic 401 as a wrong password, so the response never reveals
-	// which part failed.
 	if role.Name != expectedRole {
 		return nil, ErrInvalidCredentials
 	}
@@ -266,9 +241,6 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, expectedRole st
 		return nil, err
 	}
 	if stored.RevokedAt != nil || !stored.ExpiresAt.After(time.Now().UTC()) {
-		// Reuse detection: a revoked or expired refresh token is being
-		// presented again, which means it may have been stolen. Kill the
-		// whole token family so the attacker's session dies with it.
 		if revokeErr := s.refreshTokenRepo.RevokeAllForUser(ctx, stored.UserID); revokeErr != nil {
 			log.Printf("auth service: failed to revoke refresh tokens for user %s after reuse: %v", stored.UserID, revokeErr)
 		}
@@ -291,8 +263,6 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, expectedRole st
 		return nil, err
 	}
 
-	// A refresh token presented at another role's endpoint is rejected
-	// without revoking anything: it is not reuse, just the wrong slot.
 	if role.Name != expectedRole {
 		return nil, ErrInvalidRefreshToken
 	}
@@ -322,9 +292,6 @@ func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 	return s.refreshTokenRepo.RevokeRefreshToken(ctx, stored.ID)
 }
 
-// ChangePassword verifies the current password, sets a new one, and revokes
-// every refresh token of the user, so all other sessions are killed and the
-// user must log in again everywhere with the new password.
 func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, currentPassword, newPassword string) error {
 	if err := validatePassword(newPassword); err != nil {
 		return err
@@ -352,11 +319,6 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, curr
 	return s.refreshTokenRepo.RevokeAllForUser(ctx, userID)
 }
 
-// ForgotPassword starts a password reset. It never reveals whether the email
-// belongs to an account: unknown emails take the exact same path (and the
-// same response) as known ones. There is no email service in this stack, so
-// nothing is sent anywhere; in dev, DEV_RESET_TOKEN_LOG=1 logs the raw token
-// server-side so the flow can be tested end to end.
 func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 
@@ -392,8 +354,6 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 	return nil
 }
 
-// ResetPassword consumes a single-use reset token and sets a new password.
-// It also revokes every refresh token of the user, killing all sessions.
 func (s *AuthService) ResetPassword(ctx context.Context, token, newPassword string) error {
 	if err := validatePassword(newPassword); err != nil {
 		return err
@@ -423,8 +383,6 @@ func (s *AuthService) ResetPassword(ctx context.Context, token, newPassword stri
 	return s.refreshTokenRepo.RevokeAllForUser(ctx, stored.UserID)
 }
 
-// PurgeExpiredRefreshTokens deletes refresh tokens that can never be used
-// again. It is run once at startup and then hourly (see cmd/api/main.go).
 func (s *AuthService) PurgeExpiredRefreshTokens(ctx context.Context) (int64, error) {
 	return s.refreshTokenRepo.PurgeExpired(ctx, 30*24*time.Hour)
 }

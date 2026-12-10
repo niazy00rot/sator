@@ -13,9 +13,6 @@ func RegisterOrderRoutes(api *gin.RouterGroup, h *controller.OrderController, au
 	readOwn := middleware.RequirePermission(authz, service.PermOrderReadOwn)
 	readRestaurant := middleware.RequirePermission(authz, service.PermOrderReadRestaurant)
 	readAll := middleware.RequirePermission(authz, service.PermAdminOrderRead)
-	// Each of these actions is reachable by different roles through
-	// different permissions; any one of them grants access and the service
-	// layer still enforces ownership and the role/state rules.
 	readOrder := middleware.RequireAnyPermission(authz,
 		service.PermOrderReadOwn,
 		service.PermOrderReadRestaurant,
@@ -44,11 +41,6 @@ func RegisterOrderRoutes(api *gin.RouterGroup, h *controller.OrderController, au
 		admin.GET("/admin/orders", readAll, h.ListAll)
 	}
 
-	// Reading one order is shared by customer, restaurant, admin and the
-	// assigned driver: the middleware tries the allowed roles in order,
-	// and an Origin that identifies one app only counts that app's
-	// session, so a request from one app is never authenticated as
-	// another app's user.
 	shared := api.Group("", middleware.Authenticate(loadUser, middleware.RoleCustomer, middleware.RoleRestaurant, middleware.RoleAdmin, middleware.RoleDriver))
 	{
 		shared.GET("/orders/:id", readOrder, h.GetOrder)

@@ -7,8 +7,6 @@ import (
 	"encoding/hex"
 )
 
-// GenerateResetToken returns a fresh single-use password-reset token:
-// 32 random bytes, base64url-encoded. Only its SHA-256 hash is stored.
 func GenerateResetToken() (string, error) {
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {

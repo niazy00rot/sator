@@ -88,8 +88,6 @@ func (r *UserRepo) ListByRole(ctx context.Context, roleName string, offset, limi
 	return users, total, nil
 }
 
-// AdminUserUpdate carries the fields an admin may change on an account.
-// Only non-nil fields are written.
 type AdminUserUpdate struct {
 	Name     *string
 	Email    *string
@@ -128,9 +126,6 @@ func (r *UserRepo) UpdateAdmin(ctx context.Context, id uuid.UUID, upd AdminUserU
 	return nil
 }
 
-// ListAdmin returns users for the admin list, newest first, including
-// deactivated accounts. roleName (a DB role name) and search (matched
-// against name or email, case-insensitive) are both optional.
 func (r *UserRepo) ListAdmin(ctx context.Context, roleName, search string, offset, limit int) ([]models.User, int64, error) {
 	q := r.db.WithContext(ctx).Model(&models.User{}).
 		Joins("JOIN roles ON roles.id = users.role_id")
