@@ -42,7 +42,6 @@ type NextAction = {
   labelKey: TranslationKey;
   confirmTitleKey: TranslationKey;
   confirmMessageKey: TranslationKey;
-  reportLocation: boolean;
 };
 
 const NEXT_ACTION: Partial<Record<OrderStatus, NextAction>> = {
@@ -51,14 +50,12 @@ const NEXT_ACTION: Partial<Record<OrderStatus, NextAction>> = {
     labelKey: 'detail.actionPickedUp',
     confirmTitleKey: 'detail.actionPickedUpTitle',
     confirmMessageKey: 'detail.actionPickedUpMessage',
-    reportLocation: true,
   },
   PICKED_UP: {
     status: 'DELIVERED',
     labelKey: 'detail.actionDelivered',
     confirmTitleKey: 'detail.actionDeliveredTitle',
     confirmMessageKey: 'detail.actionDeliveredMessage',
-    reportLocation: true,
   },
 };
 
@@ -119,8 +116,14 @@ export default function DeliveryDetailScreen() {
             setError('');
             setActionLoading(true);
             try {
-              // Location is best-effort and never blocks the status change.
-              if (action.reportLocation) {
+              // The status change never waits on location. The backend only
+              // accepts a location while the order is picked up, so for a
+              // pickup the position is reported after the change (fire and
+              // forget, it now succeeds); for a delivery the last position
+              // is reported first, while the order is still picked up, and
+              // that call is bounded so an unanswered browser location
+              // prompt cannot stall the button.
+              if (action.status === 'DELIVERED') {
                 await reportCurrentLocation(id);
               }
               const updated = await updateOrderProgressFromDelivery(id, action.status);
@@ -129,6 +132,9 @@ export default function DeliveryDetailScreen() {
                   ? { ...prev, order: updated.order, delivery: updated.delivery }
                   : prev,
               );
+              if (action.status === 'PICKED_UP') {
+                void reportCurrentLocation(id);
+              }
             } catch (caughtError) {
               if (getErrorStatus(caughtError) === 401) {
                 router.replace('/login');
