@@ -6,6 +6,7 @@ import { InlineAction, InlineMessage, PageScroll, PrimaryButton, ScreenFrame, Te
 import { Brand } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getErrorMessage, getErrorStatus, getMe, register } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 export default function SignupScreen() {
   const [name, setName] = useState('');
@@ -16,6 +17,7 @@ export default function SignupScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const theme = useTheme();
+  const { checkSession } = useAuth();
 
   const submit = async () => {
     setError('');
@@ -54,6 +56,10 @@ export default function SignupScreen() {
         }
         return;
       }
+      // Same as login: tell the root auth guard the session is live, or it
+      // keeps thinking the user is logged out and bounces protected pages
+      // back to login.
+      await checkSession();
       setPassword('');
       router.replace('/');
     } catch (caughtError) {

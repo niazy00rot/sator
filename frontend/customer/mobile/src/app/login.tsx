@@ -6,6 +6,7 @@ import { InlineAction, InlineMessage, PageScroll, PrimaryButton, ScreenFrame, Te
 import { Brand } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getErrorMessage, getErrorStatus, getMe, login, logout } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 type NoticeKind = 'info' | 'logout-failed';
 
@@ -25,6 +26,7 @@ export default function LoginScreen() {
   );
   const [retryingLogout, setRetryingLogout] = useState(false);
   const theme = useTheme();
+  const { checkSession } = useAuth();
 
   const retryLogout = async () => {
     setError('');
@@ -84,6 +86,10 @@ export default function LoginScreen() {
         }
         return;
       }
+      // Tell the root auth guard the session is live: it only checks once
+      // at launch, so without this it still thinks the user is logged out
+      // and bounces every protected page (/cart, /profile) back to login.
+      await checkSession();
       setPassword('');
       router.replace('/');
     } catch (caughtError) {

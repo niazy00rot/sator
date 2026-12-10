@@ -6,6 +6,7 @@ import { Card, InlineMessage, LoadingState, PageScroll, PrimaryButton, ScreenFra
 import { Brand } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { apiRequest, changePassword, getErrorMessage, getErrorStatus, logout } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 type Profile = { id: string; name: string; email: string; phone: string; role: string };
 type ProfileResponse = { data: Profile };
@@ -21,6 +22,7 @@ export default function ProfileScreen() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const theme = useTheme();
+  const { checkSession } = useAuth();
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -61,6 +63,9 @@ export default function ProfileScreen() {
     try {
       await logout();
       setProfile(null);
+      // Clear the root guard's user too: without this it still thinks a
+      // session is live after logout.
+      await checkSession();
       router.replace('/');
     } catch {
       // Never leave the user staring at their profile believing the logout
@@ -94,6 +99,7 @@ export default function ProfileScreen() {
         // Best-effort: the password already changed.
       }
       setProfile(null);
+      await checkSession();
       router.replace(`/login?notice=${encodeURIComponent('Your password was changed. Please log in again.')}&noticeKind=info`);
     } catch (caughtError) {
       setPasswordError(getErrorMessage(caughtError, 'Your password could not be changed. Please try again.'));
