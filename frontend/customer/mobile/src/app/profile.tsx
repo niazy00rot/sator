@@ -30,11 +30,9 @@ export default function ProfileScreen() {
     try {
       const response = await apiRequest<ProfileResponse>('/api/auth/customer/me');
       if (response.data.role !== 'customer') {
-        // A non-customer session has no business on this screen.
         try {
           await logout();
         } catch {
-          // Best-effort.
         }
         router.replace('/login');
         return;
@@ -42,8 +40,6 @@ export default function ProfileScreen() {
       setProfile(response.data);
     } catch (caughtError) {
       if (getErrorStatus(caughtError) === 401) {
-        // Session expired: the central refresh already failed, so the root
-        // guard is redirecting to /login as well — go there directly.
         router.replace('/login');
       } else {
         setError(getErrorMessage(caughtError, 'Your profile could not be loaded. Please try again.'));
@@ -63,14 +59,9 @@ export default function ProfileScreen() {
     try {
       await logout();
       setProfile(null);
-      // Clear the root guard's user too: without this it still thinks a
-      // session is live after logout.
       await checkSession();
       router.replace('/');
     } catch {
-      // Never leave the user staring at their profile believing the logout
-      // worked: clear local state and go to /login, where the notice
-      // explains the session may still be active and offers a retry.
       setProfile(null);
       router.replace(`/login?notice=${encodeURIComponent('We could not reach the server to log you out, so your session may still be active.')}&noticeKind=logout-failed`);
     } finally {
@@ -91,12 +82,9 @@ export default function ProfileScreen() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      // Changing the password invalidates the session: log out and ask the
-      // user to sign in again with the new password.
       try {
         await logout();
       } catch {
-        // Best-effort: the password already changed.
       }
       setProfile(null);
       await checkSession();

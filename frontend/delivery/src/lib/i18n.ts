@@ -1,7 +1,3 @@
-// Small built-in translations for the delivery app (Arabic + English).
-// No extra i18n library: the app only needs two languages and flat keys.
-// Arabic wording is the original wording of the app, preserved exactly.
-
 export type Language = 'ar' | 'en';
 
 export const ar = {
@@ -233,7 +229,6 @@ export const en: Translations = {
 
 export type TranslationValues = Record<string, string | number>;
 
-/** Translate a key, interpolating `{name}` placeholders from `values`. */
 export function translate(
   dict: Translations,
   key: TranslationKey,
@@ -248,7 +243,6 @@ export function translate(
   return text;
 }
 
-/** Locale tag for `toLocaleString` date formatting. */
 export function dateLocale(language: Language): string {
   return language === 'ar' ? 'ar-EG' : 'en-US';
 }

@@ -19,8 +19,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [forbidden, setForbidden] = useState(false);
   const [isSwitching, setIsSwitching] = useState(false);
 
-  // A 401 never reaches here as a plain error: apiFetch refreshes once
-  // and redirects to /login?next=... when the session is really dead.
   useEffect(() => {
     let active = true;
 
@@ -29,8 +27,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         const me = await getMe();
         if (!active) return;
         if (me.role !== "restaurant_owner") {
-          // Wrong account type: kill the session FIRST, then show the
-          // notice, so no half-open session is left inside the dashboard.
           await logout().catch(() => undefined);
           if (!active) return;
           setUser(null);
@@ -55,14 +51,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }
     };
 
-    // Initial check on mount.
     void checkAuth(false);
 
-    // Re-validate when the tab regains focus (e.g. the session was ended
-    // or the role changed in another tab). Navigation between dashboard
-    // pages is covered by the central 401 handling in apiFetch (refresh,
-    // then redirect to login) plus the server-side proxy guard on full
-    // loads — usePathname() here would block static prerendering.
     const onFocus = () => {
       void checkAuth(true);
     };

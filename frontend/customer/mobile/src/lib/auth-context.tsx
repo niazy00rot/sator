@@ -66,12 +66,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const me = await getMe();
       if (me.role !== 'customer') {
-        // A valid session for another app (restaurant/admin/driver) is not
-        // usable here: end it so it cannot leak into the customer UI.
         try {
           await logout();
         } catch {
-          // Best-effort: the session may already be gone.
         }
         setUser(null);
         return;
@@ -81,13 +78,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (getErrorStatus(error) === 401) {
         setUser(null);
       }
-      // Any other error (network, server down) leaves the previous state
-      // alone: the guard must not log a user out because of a blip.
     }
   }, []);
 
-  // Launch-time session check: verify the cookie jar actually holds a
-  // session instead of assuming it does.
   const checkedOnceRef = useRef(false);
   useEffect(() => {
     if (checkedOnceRef.current) return;
@@ -95,9 +88,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void checkSession().finally(() => setChecking(false));
   }, [checkSession]);
 
-  // A refresh that fails anywhere means the session is gone: drop local
-  // state and send the user to log in (unless already on an auth screen,
-  // where the screen itself explains what happened).
   useEffect(() => {
     return onSessionExpired(() => {
       setUser(null);
@@ -107,9 +97,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Root route guard: keep unauthenticated (or wrong-role) users out of
-  // /cart and /profile, and keep signed-in customers out of /login and
-  // /signup. Per-screen 401 handling remains as a backup.
   useEffect(() => {
     if (!rootNavigationState?.key || checking) return;
     if (isProtectedRoute(pathname) && !user) {

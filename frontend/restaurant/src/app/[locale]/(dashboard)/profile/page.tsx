@@ -156,8 +156,6 @@ export default function ProfilePage() {
 
   const handleImageUpload = async (kind: "logo" | "cover", file: File | undefined) => {
     if (!restaurant || !file) return;
-    // Reject a bad file before uploading it: the backend only accepts
-    // JPEG/PNG/WebP up to 5 MB and would reject it after a full upload.
     const invalid = validateImageFile(file);
     if (invalid === "too_large") {
       setImageError(t("imageTooLarge"));
@@ -180,8 +178,6 @@ export default function ProfilePage() {
       setForm(null);
       await refreshRestaurants();
     } catch (caught) {
-      // 503 means the backend has no Cloudinary config: say so plainly
-      // instead of showing the raw backend error string.
       if (caught instanceof ApiError && caught.status === 503) {
         setImageError(t("imageUploadNotConfigured"));
       } else {
@@ -236,8 +232,6 @@ export default function ProfilePage() {
       setNewPassword("");
       setConfirmPassword("");
     } catch (caught) {
-      // A 401 here means the current password is wrong (apiFetch never
-      // bounces to /login for this endpoint).
       if (caught instanceof ApiError && caught.status === 401) {
         setPasswordError(t("changePassword.currentWrong"));
       } else {

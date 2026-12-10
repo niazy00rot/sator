@@ -1,10 +1,3 @@
-// App preferences: language (ar/en) and theme (system/light/dark).
-// Both are persisted in AsyncStorage. Language switches also switch the
-// layout direction: RTL is applied with I18nManager and the app is reloaded,
-// because React Native only picks up a direction change on reload.
-// At startup the stored language is applied BEFORE the first render (the
-// splash screen stays up until then), so no reload is needed on cold start.
-
 import {
   createContext,
   useCallback,
@@ -52,11 +45,6 @@ function deviceLanguage(): Language {
   }
 }
 
-/**
- * Apply the layout direction for a language. Returns true when the flag
- * actually changed (the caller then needs a reload for it to take effect
- * on already-rendered content).
- */
 function applyRTL(language: Language): boolean {
   const shouldBeRTL = isRTLLanguage(language);
   if (shouldBeRTL !== I18nManager.isRTL) {
@@ -67,11 +55,6 @@ function applyRTL(language: Language): boolean {
   return false;
 }
 
-/**
- * Reload the whole app. `Updates.reloadAsync()` only works in release
- * builds with updates enabled — it rejects in Expo Go and dev — so fall
- * back to `reloadAppAsync()` there, and to a page reload on web.
- */
 export async function reloadApp(): Promise<void> {
   if (Platform.OS === 'web') {
     window.location.reload();
@@ -85,7 +68,6 @@ export async function reloadApp(): Promise<void> {
 }
 
 type PreferencesContextValue = {
-  /** False until the stored preferences have been loaded. */
   ready: boolean;
   language: Language;
   setLanguage: (language: Language) => Promise<void>;
@@ -93,7 +75,6 @@ type PreferencesContextValue = {
   dir: 'rtl' | 'ltr';
   themePreference: ThemePreference;
   setThemePreference: (preference: ThemePreference) => Promise<void>;
-  /** Resolved 'light' | 'dark' after applying the preference. */
   resolvedScheme: 'light' | 'dark';
 };
 
@@ -125,13 +106,10 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
             ? storedTheme
             : 'system';
         if (!active) return;
-        // Nothing is rendered yet (children wait for `ready`), so applying
-        // the direction now takes effect without a reload.
         applyRTL(resolvedLanguage);
         setLanguageState(resolvedLanguage);
         setThemePreferenceState(resolvedTheme);
       } catch {
-        // Storage failure: keep the Arabic/system defaults.
       } finally {
         if (active) setReady(true);
       }

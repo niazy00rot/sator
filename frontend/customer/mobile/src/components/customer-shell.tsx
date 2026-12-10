@@ -47,10 +47,6 @@ function BottomTabs({ bottomInset }: { bottomInset: number }) {
               accessibilityState={{ selected }}
               onPressIn={() => setPressedPath(path)}
               onPressOut={() => setPressedPath(null)}
-              // A Link asChild child must receive a single flattened style:
-              // expo-router's Slot throws on array styles and silently drops
-              // function styles on web, so the pressed state is tracked here
-              // and merged into one plain object.
               style={StyleSheet.flatten([
                 styles.tab,
                 pressedPath === path && styles.pressed,

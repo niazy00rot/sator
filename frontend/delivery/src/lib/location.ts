@@ -2,16 +2,6 @@ import * as Location from 'expo-location';
 
 import { updateDeliveryLocation } from '@/lib/api';
 
-/**
- * Best-effort location report: ask for foreground permission, read the
- * current position once, and send it to the backend. Every failure is
- * swallowed — the caller must never block a status change on location.
- * No background tracking is done anywhere in this app.
- *
- * The permission request itself is bounded: on web it waits on the
- * browser's location prompt, which never resolves while the prompt is
- * left unanswered, so an unanswered prompt must not stall the caller.
- */
 const PERMISSION_TIMEOUT_MS = 5000;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {

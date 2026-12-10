@@ -116,13 +116,6 @@ export default function DeliveryDetailScreen() {
             setError('');
             setActionLoading(true);
             try {
-              // The status change never waits on location. The backend only
-              // accepts a location while the order is picked up, so for a
-              // pickup the position is reported after the change (fire and
-              // forget, it now succeeds); for a delivery the last position
-              // is reported first, while the order is still picked up, and
-              // that call is bounded so an unanswered browser location
-              // prompt cannot stall the button.
               if (action.status === 'DELIVERED') {
                 await reportCurrentLocation(id);
               }

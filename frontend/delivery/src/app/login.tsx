@@ -34,9 +34,6 @@ export default function LoginScreen() {
     logoutFailed?: string;
   }>();
 
-  // Derived from the route params (no effect): the profile screen sends the
-  // user here with ?passwordChanged=1 after a password change, or
-  // ?logoutFailed=1 when the logout call failed.
   const showPasswordChanged = params.passwordChanged === '1';
   const showLogoutFailed = params.logoutFailed === '1' && !logoutRetryDone;
 
@@ -55,8 +52,6 @@ export default function LoginScreen() {
       loggedIn = true;
       const me = await getMe();
       if (me.role !== 'delivery_man') {
-        // Same pattern as the restaurant/admin web apps: a valid login with
-        // the wrong role is logged out again instead of entering the app.
         await logout();
         setPassword('');
         setError(t('login.errorNotDriver'));
@@ -66,12 +61,8 @@ export default function LoginScreen() {
     } catch (caughtError) {
       setPassword('');
       if (loggedIn) {
-        // The login cookie was set but the follow-up /me failed: drop the
-        // half-open session instead of leaving the user "logged in".
         await logout();
         if (getErrorStatus(caughtError) === 401) {
-          // The cookie was not stored (plain-http web origin with Secure
-          // cookies): say so instead of a generic login failure.
           setError(t('login.errorSessionNotStored'));
           return;
         }

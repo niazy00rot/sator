@@ -1,17 +1,3 @@
-// API client for the Sator backend. Mirrors the customer mobile app contract:
-// base URL from EXPO_PUBLIC_API_URL, cookie auth (credentials: 'include'),
-// no token is stored on the device.
-//
-// Central session handling:
-// - On a 401 from an endpoint that requires a session, apiRequest tries
-//   POST /api/auth/customer/refresh once (single-flight: concurrent 401s share one
-//   refresh call) and retries the original request once. The backend access
-//   token lives 15 minutes, so this refresh is what keeps a session alive.
-// - If the refresh fails, the session is expired: listeners registered via
-//   onSessionExpired are notified (the root auth guard redirects to /login).
-// - A 403 from a non-auth endpoint is surfaced as a fixed "wrong account
-//   type" message instead of the raw backend string.
-
 function getApiBaseUrl() {
   const url = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
   if (!url) {
@@ -28,9 +14,6 @@ function resolveUrl(path: string) {
   return `${baseUrl}${requestPath}`;
 }
 
-// Endpoints that do not require a valid access token. A 401 from one of
-// these must never trigger a refresh (a bad password is not an expired
-// session, and refreshing just to log out is pointless).
 const NO_REFRESH_PREFIXES = [
   '/api/auth/customer/login',
   '/api/auth/register',
@@ -61,7 +44,6 @@ function notifySessionExpired() {
     try {
       listener();
     } catch {
-      // A failing listener must never break the request that triggered it.
     }
   });
 }
@@ -80,7 +62,6 @@ async function doRefresh(): Promise<boolean> {
   }
 }
 
-// Single-flight refresh: every concurrent 401 shares one refresh call.
 function refreshSession(): Promise<boolean> {
   if (!refreshPromise) {
     refreshPromise = doRefresh().finally(() => {
@@ -119,7 +100,6 @@ async function doFetch<T>(path: string, options: RequestInit): Promise<T> {
           }
         }
       } catch {
-        // Some error responses have no JSON body.
       }
     }
     const error = new Error(message) as Error & { status: number };
@@ -143,7 +123,6 @@ export async function apiRequest<T>(
     if (getErrorStatus(error) !== 401 || isNoRefreshPath(path)) {
       throw error;
     }
-    // Access token expired: refresh once, then retry the original request.
     const refreshed = await refreshSession();
     if (!refreshed) {
       notifySessionExpired();
@@ -170,10 +149,6 @@ export function getErrorStatus(error: unknown) {
 export function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
-
-// ---------------------------------------------------------------------------
-// Auth
-// ---------------------------------------------------------------------------
 
 export type UserProfile = {
   id: string;

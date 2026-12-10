@@ -56,22 +56,17 @@ export default function LoginScreen() {
         try {
           await logout();
         } catch {
-          // Best-effort: the wrong-role session is ended if reachable.
         }
         setPassword('');
         setError('This app is for customers. Please log in with a customer account.');
         return;
       }
-      // Verify the session cookie actually landed: on plain-http origins
-      // that are not localhost the browser drops Secure cookies, so login
-      // returns 200 but the very next call is unauthenticated.
       try {
         const me = await getMe();
         if (me.role !== 'customer') {
           try {
             await logout();
           } catch {
-            // Best-effort.
           }
           setPassword('');
           setError('This app is for customers. Please log in with a customer account.');
@@ -86,9 +81,6 @@ export default function LoginScreen() {
         }
         return;
       }
-      // Tell the root auth guard the session is live: it only checks once
-      // at launch, so without this it still thinks the user is logged out
-      // and bounces every protected page (/cart, /profile) back to login.
       await checkSession();
       setPassword('');
       router.replace('/');

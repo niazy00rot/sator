@@ -37,9 +37,6 @@ export default function SignupScreen() {
     setLoading(true);
     try {
       await register(trimmedName, trimmedEmail, phone.trim(), password);
-      // Verify the session cookie actually landed before entering the app:
-      // if it was dropped (plain-http origin), send the user to log in with
-      // an explanation instead of a home screen that thinks they are out.
       try {
         const me = await getMe();
         if (me.role !== 'customer') {
@@ -56,9 +53,6 @@ export default function SignupScreen() {
         }
         return;
       }
-      // Same as login: tell the root auth guard the session is live, or it
-      // keeps thinking the user is logged out and bounces protected pages
-      // back to login.
       await checkSession();
       setPassword('');
       router.replace('/');

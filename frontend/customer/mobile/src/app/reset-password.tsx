@@ -10,8 +10,6 @@ function firstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-// Opened from the link in the password-reset email:
-// /reset-password?token=...
 export default function ResetPasswordScreen() {
   const theme = useTheme();
   const token = firstParam(useLocalSearchParams<{ token?: string }>().token) ?? '';

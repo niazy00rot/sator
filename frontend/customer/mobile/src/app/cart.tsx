@@ -45,8 +45,6 @@ export default function CartScreen() {
       setCart(await apiRequest<Cart>('/api/cart'));
     } catch (caughtError) {
       if (getErrorStatus(caughtError) === 401) {
-        // Session expired: the central refresh already failed, so the root
-        // guard is redirecting to /login as well — go there directly.
         router.replace('/login');
       } else if (getErrorStatus(caughtError) === 404) {
         setCart(null);

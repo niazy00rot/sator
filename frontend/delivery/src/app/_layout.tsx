@@ -35,9 +35,6 @@ function RootNavigator() {
     }
   }, [ready]);
 
-  // Root auth guard: the index gate alone is bypassable via deep links
-  // (delivery:///deliveries etc.), so the session and role are checked once
-  // here, at the root, before any protected screen can be used.
   useEffect(() => {
     if (!ready) return;
     let active = true;
@@ -64,8 +61,6 @@ function RootNavigator() {
     return () => {
       active = false;
     };
-    // Runs once, when the preferences are ready; the pathname is read via ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
   if (!ready) {

@@ -1,6 +1,3 @@
-// API client for the Sator backend. Mirrors the customer mobile app:
-// base URL from EXPO_PUBLIC_API_URL, cookie auth (credentials: 'include'),
-// no token is stored on the device.
 import { router } from 'expo-router';
 
 function getApiBaseUrl() {
@@ -19,8 +16,6 @@ function buildUrl(path: string) {
   return `${baseUrl}${requestPath}`;
 }
 
-// Auth endpoints never trigger a refresh: a 401 there means bad credentials
-// (login), an already-dead session (logout) or the refresh itself failing.
 function isAuthPath(path: string) {
   return (
     path.startsWith('/api/auth/driver/login') ||
@@ -29,15 +24,12 @@ function isAuthPath(path: string) {
   );
 }
 
-// Single-flight refresh: concurrent 401s share one refresh request instead
-// of racing each other and revoking each other's tokens.
 let refreshPromise: Promise<boolean> | null = null;
 
 function refreshSession(): Promise<boolean> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
     try {
-      // Raw fetch on purpose: this must not recurse into apiRequest.
       const response = await fetch(buildUrl('/api/auth/driver/refresh'), {
         method: 'POST',
         credentials: 'include',
@@ -67,9 +59,6 @@ export async function apiRequest<T>(
     headers,
   });
 
-  // The access token lives 15 minutes: on 401, refresh once and retry the
-  // original request. If the refresh fails the session is gone — send the
-  // user to the login screen instead of leaving a dead-end error screen.
   if (response.status === 401 && !_isRetry && !isAuthPath(path)) {
     const refreshed = await refreshSession();
     if (refreshed) {
@@ -90,7 +79,6 @@ export async function apiRequest<T>(
         }
       }
     } catch {
-      // Some successful empty responses and error responses have no JSON body.
     }
     const error = new Error(message) as Error & { status: number };
     error.status = response.status;
@@ -113,10 +101,6 @@ export function getErrorStatus(error: unknown) {
 export function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
-
-// ---------------------------------------------------------------------------
-// Types (mirror the backend DTOs)
-// ---------------------------------------------------------------------------
 
 export type UserProfile = {
   id: string;
@@ -207,16 +191,12 @@ export type Page<T> = {
   total: number;
 };
 
-/** A delivery with the order and restaurant it belongs to. */
 export type DeliveryDetails = {
   delivery: Delivery;
   order: Order;
   restaurant: Restaurant;
 };
 
-// ---------------------------------------------------------------------------
-// Auth
-// ---------------------------------------------------------------------------
 
 export async function login(email: string, password: string) {
   await apiRequest('/api/auth/driver/login', {
@@ -226,14 +206,11 @@ export async function login(email: string, password: string) {
 }
 
 export async function logout(): Promise<boolean> {
-  // Local state is cleared even when the server call fails: the user asked
-  // to log out, and the caller decides how to surface the failure.
   clearRestaurantCache();
   try {
     await apiRequest('/api/auth/driver/logout', { method: 'POST' });
     return true;
   } catch {
-    // Logging out is best-effort: the session cookie may already be gone.
     return false;
   }
 }
@@ -256,11 +233,6 @@ export async function getMe(): Promise<UserProfile> {
   return payload.data;
 }
 
-/**
- * Guard for protected screens: returns the profile when the signed-in user
- * is a delivery driver, otherwise logs the session out and sends the user
- * to the login screen. Returns null after redirecting, so callers stop.
- */
 export async function requireDeliveryDriver(): Promise<UserProfile | null> {
   const me = await getMe();
   if (me.role !== 'delivery_man') {
@@ -270,10 +242,6 @@ export async function requireDeliveryDriver(): Promise<UserProfile | null> {
   }
   return me;
 }
-
-// ---------------------------------------------------------------------------
-// Deliveries
-// ---------------------------------------------------------------------------
 
 export async function listAssignedDeliveries(
   page = 1,
@@ -341,13 +309,8 @@ export async function updateDeliveryLocation(
   });
 }
 
-// The delivery endpoints return the delivery only, so the order and the
-// restaurant are fetched alongside it. Restaurants are cached per id because
-// several deliveries usually belong to the same few restaurants.
 const restaurantCache = new Map<string, Promise<Restaurant>>();
 
-/** Drop all cached restaurants — called on logout so the next driver never
- * sees the previous driver's cached data. */
 export function clearRestaurantCache() {
   restaurantCache.clear();
 }
@@ -370,7 +333,6 @@ export async function getDeliveryDetails(id: string): Promise<DeliveryDetails> {
   return { delivery, order, restaurant };
 }
 
-/** Fetch orders for a page of deliveries in parallel (best-effort per order). */
 export async function getOrdersForDeliveries(
   deliveries: Delivery[],
 ): Promise<Map<string, Order>> {
