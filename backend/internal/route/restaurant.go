@@ -21,7 +21,6 @@ func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantCont
 	priv := api.Group("", middleware.Authenticate(loadUser, middleware.RoleRestaurant, middleware.RoleAdmin))
 	{
 		priv.GET("/restaurants/mine", h.ListMine)
-		priv.POST("/restaurants", canCreate, h.Create)
 		priv.PUT("/restaurants/:id", h.Update)
 		priv.DELETE("/restaurants/:id", h.Delete)
 
@@ -29,5 +28,10 @@ func RegisterRestaurantRoutes(api *gin.RouterGroup, h *controller.RestaurantCont
 		priv.DELETE("/restaurants/:id/logo", h.DeleteLogo)
 		priv.POST("/restaurants/:id/cover", h.UploadCover)
 		priv.DELETE("/restaurants/:id/cover", h.DeleteCover)
+	}
+
+	admin := api.Group("", middleware.Authenticate(loadUser, middleware.RoleAdmin))
+	{
+		admin.POST("/restaurants", canCreate, h.CreateForAdmin)
 	}
 }

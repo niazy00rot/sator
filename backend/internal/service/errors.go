@@ -33,8 +33,6 @@ func mapRepoErr(err error) error {
 		return ErrNotFound
 	case errors.Is(err, repository.ErrUnknownCategory):
 		return fmt.Errorf("%w: one or more category_ids do not exist", ErrInvalidInput)
-	case errors.Is(err, repository.ErrOwnerHasRestaurant):
-		return fmt.Errorf("%w: a restaurant account can only have one restaurant", ErrConflict)
 	case errors.Is(err, repository.ErrDuplicate):
 		return fmt.Errorf("%w: a record with the same unique value already exists", ErrConflict)
 	case errors.Is(err, repository.ErrOrderNotClaimable):

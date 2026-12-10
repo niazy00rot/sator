@@ -31,9 +31,19 @@ func (r actorResolver) resolve(c *gin.Context) (*service.Actor, error) {
 	if err != nil {
 		return nil, nil
 	}
-	isAdmin, err := r.authz.HasPermission(c.Request.Context(), id, service.PermRestaurantManageAny)
-	if err != nil {
-		return nil, err
+	isAdmin := false
+	if role, exists := c.Get("auth_role"); exists {
+		roleName, ok := role.(string)
+		if !ok {
+			return nil, nil
+		}
+		isAdmin = roleName == "admin"
+	} else {
+		var err error
+		isAdmin, err = r.authz.HasPermission(c.Request.Context(), id, service.PermRestaurantManageAny)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &service.Actor{UserID: id, IsAdmin: isAdmin}, nil
 }

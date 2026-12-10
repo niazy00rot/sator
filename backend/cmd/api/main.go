@@ -36,9 +36,6 @@ func main() {
 	if err != nil {
 		log.Fatal("Failed to connect to the database: ", err)
 	}
-	if err := database.EnsureRestaurantSchema(db); err != nil {
-		log.Fatal("Failed to migrate restaurant schema: ", err)
-	}
 
 	userRepo := repository.NewUserRepo(db)
 	refreshTokenRepo := repository.NewRefreshTokenRepo(db)

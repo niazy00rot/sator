@@ -79,17 +79,13 @@ func (h *RestaurantController) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.NewRestaurantResponse(r))
 }
 
-func (h *RestaurantController) Create(c *gin.Context) {
-	actor, ok := h.required(c)
-	if !ok {
-		return
-	}
+func (h *RestaurantController) CreateForAdmin(c *gin.Context) {
 	var req dto.CreateRestaurantRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		bindError(c, err)
 		return
 	}
-	r, err := h.svc.Create(c.Request.Context(), actor, req)
+	r, err := h.svc.CreateForAdmin(c.Request.Context(), req)
 	if err != nil {
 		if errors.Is(err, service.ErrEmailAlreadyExists) {
 			c.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})

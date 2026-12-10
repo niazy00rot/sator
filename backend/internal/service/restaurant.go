@@ -61,6 +61,13 @@ func (s *RestaurantService) canManage(ctx context.Context, actor *Actor, r *mode
 }
 
 func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.CreateRestaurantRequest) (*models.Restaurant, error) {
+	if !actor.IsAdmin {
+		return nil, ErrForbidden
+	}
+	return s.CreateForAdmin(ctx, req)
+}
+
+func (s *RestaurantService) CreateForAdmin(ctx context.Context, req dto.CreateRestaurantRequest) (*models.Restaurant, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: name is required", ErrInvalidInput)
@@ -76,60 +83,47 @@ func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.Cre
 		return nil, fmt.Errorf("%w: location is required", ErrInvalidInput)
 	}
 
-	var owner *models.User
-	ownerID := actor.UserID
-	restaurantEmail := req.Email
-	if actor.IsAdmin {
-		if req.Email == nil {
-			return nil, fmt.Errorf("%w: email is required", ErrInvalidInput)
-		}
-		email, err := validateAdminEmail(*req.Email)
-		if err != nil {
-			return nil, err
-		}
-		if err := validatePassword(req.Password); err != nil {
-			return nil, err
-		}
-		existing, err := s.users.FindByEmail(ctx, email)
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) && !errors.Is(err, repository.ErrNotFound) {
-			return nil, err
-		}
-		if existing != nil {
-			return nil, ErrEmailAlreadyExists
-		}
-		roleID, err := s.roles.FindIDByName(ctx, "restaurant_owner")
-		if err != nil {
-			return nil, err
-		}
-		passwordHash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-		if err != nil {
-			return nil, err
-		}
-		owner = &models.User{
-			Name:         name,
-			Email:        email,
-			PasswordHash: string(passwordHash),
-			Phone:        strings.TrimSpace(req.Phone),
-			RoleID:       roleID,
-			IsActive:     true,
-		}
-		restaurantEmail = &email
-	} else {
-		if _, err := s.repo.FindPrimaryByOwner(ctx, ownerID); err == nil {
-			return nil, fmt.Errorf("%w: a restaurant account can only have one restaurant", ErrConflict)
-		} else if !errors.Is(err, repository.ErrNotFound) {
-			return nil, mapRepoErr(err)
-		}
+	if req.Email == nil {
+		return nil, fmt.Errorf("%w: email is required", ErrInvalidInput)
+	}
+	email, err := validateAdminEmail(*req.Email)
+	if err != nil {
+		return nil, err
+	}
+	if err := validatePassword(req.Password); err != nil {
+		return nil, err
+	}
+	existing, err := s.users.FindByEmail(ctx, email)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) && !errors.Is(err, repository.ErrNotFound) {
+		return nil, err
+	}
+	if existing != nil {
+		return nil, ErrEmailAlreadyExists
+	}
+	roleID, err := s.roles.FindIDByName(ctx, "restaurant_owner")
+	if err != nil {
+		return nil, err
+	}
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	owner := &models.User{
+		Name:         name,
+		Email:        email,
+		PasswordHash: string(passwordHash),
+		Phone:        strings.TrimSpace(req.Phone),
+		RoleID:       roleID,
+		IsActive:     true,
 	}
 
 	r := &models.Restaurant{
-		OwnerID:        ownerID,
 		Name:           name,
 		Description:    req.Description,
 		LogoURL:        req.LogoURL,
 		CoverImageURL:  req.CoverImageURL,
 		Phone:          strings.TrimSpace(req.Phone),
-		Email:          restaurantEmail,
+		Email:          &email,
 		City:           strings.TrimSpace(req.City),
 		Area:           strings.TrimSpace(req.Area),
 		Street:         strings.TrimSpace(req.Street),
@@ -138,13 +132,7 @@ func (s *RestaurantService) Create(ctx context.Context, actor Actor, req dto.Cre
 		Latitude:       req.Latitude,
 		Longitude:      req.Longitude,
 	}
-	var err error
-	if owner != nil {
-		err = s.repo.CreateWithOwner(ctx, owner, r, req.CategoryIDs)
-	} else {
-		err = s.repo.Create(ctx, r, req.CategoryIDs)
-	}
-	if err != nil {
+	if err := s.repo.CreateWithOwner(ctx, owner, r, req.CategoryIDs); err != nil {
 		return nil, mapRepoErr(err)
 	}
 	return s.get(ctx, r.ID)

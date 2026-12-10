@@ -12,7 +12,7 @@ import (
 	"sator.local/backend/internal/models"
 )
 
-const defaultSeedPassword = "SatorTest123!"
+const defaultSeedPassword = "12345678"
 
 func Seed(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {

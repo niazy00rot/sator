@@ -26,29 +26,6 @@ func NewRestaurantRepository(db *gorm.DB) *RestaurantRepository {
 	return &RestaurantRepository{db: db}
 }
 
-func (r *RestaurantRepository) Create(ctx context.Context, rest *models.Restaurant, categoryIDs []uuid.UUID) error {
-	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var owner models.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&owner, "id = ?", rest.OwnerID).Error; err != nil {
-			return err
-		}
-		var count int64
-		if err := tx.Model(&models.Restaurant{}).Where("owner_id = ?", rest.OwnerID).Count(&count).Error; err != nil {
-			return err
-		}
-		if count > 0 {
-			return ErrOwnerHasRestaurant
-		}
-		if err := tx.Omit(clause.Associations).Create(rest).Error; err != nil {
-			return err
-		}
-		if len(categoryIDs) == 0 {
-			return nil
-		}
-		return syncCategories(tx, rest, categoryIDs)
-	}))
-}
-
 func (r *RestaurantRepository) CreateWithOwner(ctx context.Context, owner *models.User, rest *models.Restaurant, categoryIDs []uuid.UUID) error {
 	return translate(r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Omit(clause.Associations).Create(owner).Error; err != nil {
