@@ -2,6 +2,7 @@ import { Link, usePathname, type Href } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import type { PropsWithChildren, ReactNode } from 'react';
+import { useState } from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { Brand } from '@/constants/theme';
@@ -32,6 +33,7 @@ export function ScreenFrame({
 function BottomTabs({ bottomInset }: { bottomInset: number }) {
   const pathname = usePathname();
   const theme = useTheme();
+  const [pressedPath, setPressedPath] = useState<string | null>(null);
 
   return (
     <View style={[styles.tabs, { backgroundColor: theme.background, borderTopColor: theme.backgroundElement, paddingBottom: Math.max(bottomInset, 8) }]}>
@@ -43,7 +45,17 @@ function BottomTabs({ bottomInset }: { bottomInset: number }) {
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected }}
-              style={({ pressed }) => [styles.tab, pressed && styles.pressed, selected && { backgroundColor: theme.backgroundSelected }]}
+              onPressIn={() => setPressedPath(path)}
+              onPressOut={() => setPressedPath(null)}
+              // A Link asChild child must receive a single flattened style:
+              // expo-router's Slot throws on array styles and silently drops
+              // function styles on web, so the pressed state is tracked here
+              // and merged into one plain object.
+              style={StyleSheet.flatten([
+                styles.tab,
+                pressedPath === path && styles.pressed,
+                selected && { backgroundColor: theme.backgroundSelected },
+              ])}
             >
               <MaterialIcons name={icon} size={24} color={selected ? Brand.primary : theme.textSecondary} />
             </Pressable>

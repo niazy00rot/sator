@@ -102,7 +102,7 @@ export default function LoginScreen() {
         <TextField label="Email address" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" textContentType="emailAddress" autoComplete="email" />
         <TextField label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry autoCapitalize="none" textContentType="password" autoComplete="password" />
         <Link href="/forgot-password" asChild>
-          <Text style={[styles.forgot, { textAlign: 'right' }]}>Forgot password?</Text>
+          <Text style={StyleSheet.flatten([styles.forgot, { textAlign: 'right' }])}>Forgot password?</Text>
         </Link>
         {notice ? <InlineMessage tone={noticeKind === 'logout-failed' ? 'error' : 'success'}>{notice}</InlineMessage> : null}
         {noticeKind === 'logout-failed' && notice ? (
