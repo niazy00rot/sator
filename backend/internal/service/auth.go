@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"sator.local/backend/internal/models"
+	"sator.local/backend/internal/repository"
 	"sator.local/backend/internal/utils"
 )
 
@@ -30,6 +31,7 @@ const (
 
 var (
 	ErrEmailAlreadyExists  = errors.New("email already exists")
+	ErrPhoneAlreadyExists  = errors.New("phone already exists")
 	ErrInvalidCredentials  = errors.New("invalid email or password")
 	ErrInvalidRefreshToken = errors.New("refresh token is invalid or expired")
 	ErrInvalidResetToken   = errors.New("reset token is invalid or expired")
@@ -71,6 +73,7 @@ func dummyCompare(password string) {
 type UserRepo interface {
 	Create(ctx context.Context, user *models.User) error
 	FindByEmail(ctx context.Context, email string) (*models.User, error)
+	FindByPhone(ctx context.Context, phone string) (*models.User, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*models.User, error)
 	UpdateName(ctx context.Context, id uuid.UUID, name string) error
 	UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error
@@ -144,6 +147,7 @@ func (s *AuthService) Register(
 	input RegisterRequest,
 ) (*RegisterResponse, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
+	phone := strings.TrimSpace(input.Phone)
 
 	if err := validatePassword(input.Password); err != nil {
 		return nil, err
@@ -155,6 +159,19 @@ func (s *AuthService) Register(
 	}
 	if existingUser != nil {
 		return nil, ErrEmailAlreadyExists
+	}
+
+	// Phone numbers are unique too (partial unique index, non-empty
+	// only). Check it up front so a taken phone answers with its own
+	// message instead of being misreported as an email problem.
+	if phone != "" {
+		existingPhone, err := s.userRepo.FindByPhone(ctx, phone)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+		if existingPhone != nil {
+			return nil, ErrPhoneAlreadyExists
+		}
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
@@ -170,10 +187,23 @@ func (s *AuthService) Register(
 		Name:         strings.TrimSpace(input.Name),
 		Email:        email,
 		PasswordHash: string(hashedPassword),
-		Phone:        strings.TrimSpace(input.Phone),
+		Phone:        phone,
 		RoleID:       roleID,
 	}
 	if err := s.userRepo.Create(ctx, user); err != nil {
+		// A duplicate key can still slip through if two signups with
+		// the same email or phone race past the checks above. Work out
+		// which field collided so the message names the right one.
+		if errors.Is(err, repository.ErrDuplicate) {
+			if u, e := s.userRepo.FindByEmail(ctx, email); e == nil && u != nil {
+				return nil, ErrEmailAlreadyExists
+			}
+			if phone != "" {
+				if u, e := s.userRepo.FindByPhone(ctx, phone); e == nil && u != nil {
+					return nil, ErrPhoneAlreadyExists
+				}
+			}
+		}
 		return nil, err
 	}
 

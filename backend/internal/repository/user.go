@@ -40,6 +40,15 @@ func (r *UserRepo) FindByEmail(ctx context.Context, email string) (*models.User,
 	return &user, nil
 }
 
+func (r *UserRepo) FindByPhone(ctx context.Context, phone string) (*models.User, error) {
+	var user models.User
+	res := r.db.WithContext(ctx).First(&user, "phone=?", phone)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	return &user, nil
+}
+
 func (r *UserRepo) UpdateName(ctx context.Context, id uuid.UUID, name string) error {
 	result := r.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", id).Update("name", name)
 	if result.Error != nil {

@@ -30,6 +30,7 @@ const testPassword = "TestPass123"
 type fakeUserRepo struct {
 	byID    map[uuid.UUID]*models.User
 	byEmail map[string]*models.User
+	byPhone map[string]*models.User
 }
 
 func (f *fakeUserRepo) Create(_ context.Context, user *models.User) error {
@@ -38,11 +39,25 @@ func (f *fakeUserRepo) Create(_ context.Context, user *models.User) error {
 	}
 	f.byID[user.ID] = user
 	f.byEmail[user.Email] = user
+	if user.Phone != "" {
+		if f.byPhone == nil {
+			f.byPhone = map[string]*models.User{}
+		}
+		f.byPhone[user.Phone] = user
+	}
 	return nil
 }
 
 func (f *fakeUserRepo) FindByEmail(_ context.Context, email string) (*models.User, error) {
 	user, ok := f.byEmail[email]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return user, nil
+}
+
+func (f *fakeUserRepo) FindByPhone(_ context.Context, phone string) (*models.User, error) {
+	user, ok := f.byPhone[phone]
 	if !ok {
 		return nil, gorm.ErrRecordNotFound
 	}

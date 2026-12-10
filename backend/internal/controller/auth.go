@@ -87,10 +87,16 @@ func (c *AuthController) Register(ctx *gin.Context) {
 		Phone:    req.Phone,
 	})
 	if err != nil {
-		// Generic on purpose: the response must not reveal whether the
-		// email (or phone) is already registered.
+		// The email and phone cases answer separately on purpose: a
+		// taken phone used to be misreported as an email problem, which
+		// sent users changing emails forever while the phone was the
+		// actual duplicate.
 		if errors.Is(err, service.ErrEmailAlreadyExists) {
 			ctx.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})
+			return
+		}
+		if errors.Is(err, service.ErrPhoneAlreadyExists) {
+			ctx.JSON(http.StatusConflict, gin.H{"error": "This phone number is already registered"})
 			return
 		}
 		if errors.Is(err, service.ErrInvalidPassword) {
@@ -98,7 +104,7 @@ func (c *AuthController) Register(ctx *gin.Context) {
 			return
 		}
 		if errors.Is(err, repository.ErrDuplicate) || errors.Is(err, gorm.ErrDuplicatedKey) {
-			ctx.JSON(http.StatusConflict, gin.H{"error": "This email cannot be used"})
+			ctx.JSON(http.StatusConflict, gin.H{"error": "This email or phone number cannot be used"})
 			return
 		}
 		log.Printf("auth controller: register failed: %v", err)
